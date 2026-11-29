@@ -254,3 +254,40 @@ test('ações de tarefa adiada, retorno e revisão registram apenas escolhas con
  a.grade(entry().id,'yes');assert.equal(entry().day,w.somaDias(date,3));
  a.grade(entry().id,'no');assert.equal(entry().day,w.somaDias(date,1));
 });
+
+test('registros de checklist preservam a nota e a busca abre a ação de origem',async t=>{
+ const {w,d,q}=await app(t,{notas:[{id:'n1',titulo:'Atendimentos da 6ª Vara',conteudo:'- [ ] Solicitação de informação\n- [x] Item antigo'}]});
+ w.eval(readFileSync('sc-registros-planner.js','utf8'));
+ w.SC138Notes.open('n1');
+ const button=(text,root=d)=>[...root.querySelectorAll('button')].find(b=>b.textContent===text);
+ button('Registros da lista').click();
+ assert.doesNotMatch(q('#modal-corpo').textContent,/Item antigo/);
+ button('Registrar ação',q('#modal-corpo')).click();
+ q('#sc-reg-kind').value='aguardando';
+ q('#sc-reg-text').value='Aguardando confirmação do envio.';
+ button('Salvar registro',q('#modal')).click();
+ assert.match(q('#modal-corpo').textContent,/Aguardando retorno/);
+ assert.equal(w.D.notas[0].conteudo,'- [ ] Solicitação de informação\n- [x] Item antigo');
+ assert.equal(w.lerFila().length,1);
+ w.abrirBusca();
+ w.buscar('O que ficou pendente nos atendimentos de hoje?');
+ assert.match(q('#busca-res').textContent,/Aguardando confirmação do envio/);
+ button('Abrir registro',q('#busca-res')).click();
+ assert.match(q('#modal-corpo details[open]').textContent,/Solicitação de informação/);
+});
+
+test('Planner usa sessões medidas e só reserva uma janela após confirmação',async t=>{
+ const {w,d,q}=await app(t,{tarefas:[record('t','Estudar Recursos',{duracao:'20',data:'2026-11-20'})]});
+ w.eval(readFileSync('sc-registros-planner.js','utf8'));
+ w.foco.id='t';w.foco.acum=31*60;assert.equal(w.focoRegistrar(true),31);
+ w.foco.acum=33*60;assert.equal(w.focoRegistrar(true),33);
+ assert.equal(w.D.tarefas[0].tempo_feito,'64');
+ await w.SCRegistros.planner('t','2026-11-20');
+ assert.match(q('#modal-corpo').textContent,/Mediana: 32 min/);
+ assert.equal(w.D.tarefas[0].duracao,'20');
+ const reserve=[...d.querySelectorAll('#modal-corpo button')].find(b=>b.textContent.includes('Reservar 35 min'));
+ assert.ok(reserve);
+ reserve.click();
+ assert.equal(w.D.tarefas[0].duracao,'35');
+ assert.ok(w.D.tarefas[0].hora);
+});
