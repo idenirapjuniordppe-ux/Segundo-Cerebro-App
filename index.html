@@ -6759,7 +6759,10 @@ function salvarTarefaModal(id, outra){
   }
   if(id) o.id = id; else { if(!o.area) o.area = areaAuto(o.titulo + ' ' + o.notas); o.status = 'aberta'; lsSet('sc_ult_area', o.area || null);  }
   if(!salvar('tarefas',o))return;rascLimpar();saidaAuto('tarefas', o, null);if(avisoTarefa)toast(avisoTarefa);
-  if(outra && !id){ toast('Salva. Próxima:'); abrirTarefa({ area:o.area, projeto:o.projeto, data:o.data, prioridade:o.prioridade, duracao:o.duracao }); } else fecharModal();
+  if(outra && !id){ toast('Salva. Próxima:'); abrirTarefa({ area:o.area, projeto:o.projeto, data:o.data, prioridade:o.prioridade, duracao:o.duracao }); } else {
+    fecharModal();
+    if(!id)toast(o.data?'Tarefa salva para '+dataBonita(o.data)+'.':'Tarefa salva sem data.',false,{rotulo:'Ver tarefa',fn:function(){abrirTarefa(o.id);}});
+  }
 }
 
 /* ───────── Local: Google Maps e tempo de trajeto ───────── */
@@ -13044,7 +13047,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-11-29a";</script>
+<script>window.SC_SHELL_REVISION = "2026-11-29b";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -15683,7 +15686,7 @@ document.addEventListener('click',function(e){
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
 <link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-11-22b">
 <script src="./sc-automacoes.js?v=2026-11-25a"></script>
-<script src="./sc-aura-dashboard.js?v=2026-11-25a"></script>
+<script src="./sc-aura-dashboard.js?v=2026-11-29b"></script>
 <script src="./sc-registros-planner.js?v=2026-11-29a"></script>
 </body></html>
 

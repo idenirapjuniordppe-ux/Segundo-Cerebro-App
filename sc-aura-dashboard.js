@@ -88,7 +88,10 @@ function priority(t){
 }
 function model(){
   const d=day||currentDay();
-  const tasks=rows('tarefas').filter(t=>t.data===d&&lifecycle(t)!=='inactive'&&lifecycle(t)!=='cancel');
+  const tasks=rows('tarefas').filter(t=>{
+    const status=lifecycle(t);
+    return (t.data===d&&['open','done'].includes(status))||(!t.data&&d===currentDay()&&status==='open');
+  });
   const open=tasks.filter(t=>lifecycle(t)!=='done');
   const done=tasks.filter(t=>lifecycle(t)==='done');
   const projects=rows('projetos').filter(p=>!['concluido','pausado','cancelado'].includes(String(p.status||'').toLowerCase()));
@@ -134,18 +137,20 @@ function taskRow(t){
   return '<div class="sc190-task '+(done?'sc190-task-done':'')+'" data-sc133-task="'+esc(t.id)+'">'+
     '<button type="button" class="sc190-taskcheck" data-sc126-check="'+esc(t.id)+'" aria-label="'+(done?'Reabrir ':'Concluir ')+esc(name(t))+'" aria-pressed="'+done+'">'+(done?'✓':'')+'</button>'+
     '<button type="button" class="sc190-taskname" data-sc126-open="tarefas" data-id="'+esc(t.id)+'"><strong>'+esc(name(t))+'</strong>'+
-    (t.area?'<small>'+esc(t.area)+'</small>':'')+'</button>'+
+    (t.area||!t.data?'<small>'+esc([t.area,!t.data?'Sem data':''].filter(Boolean).join(' · '))+'</small>':'')+'</button>'+
     (tagged?'<span class="sc190-tag">Prioridade</span>':'')+
     (t.hora?'<span class="sc190-tasktime">'+esc(hour(t.hora))+'</span>':'')+
     '<button type="button" class="sc190-rowarrow" data-sc126-open="tarefas" data-id="'+esc(t.id)+'" aria-label="Detalhes">›</button></div>';
 }
+let expandedTasks=false;
+const taskPreviewSize=8;
 function taskPanel(m){
   const filters=[['all','Todas'],['priority','Prioridade'],['pending','Pendentes'],['done','Concluídas']];
   const chosen=m.tasks.filter(t=>filter==='all'||filter==='priority'&&priority(t)||filter==='pending'&&lifecycle(t)!=='done'||filter==='done'&&lifecycle(t)==='done');
   return '<section class="sc190-card sc190-priorities"><div class="sc190-cardhead"><h2><span class="sc190-heading-icon">☆</span> Prioridades do dia</h2>'+
     '<div class="sc190-filters" role="group" aria-label="Filtrar tarefas">'+filters.map(([v,t])=>button(esc(t)+(v==='all'?' '+m.tasks.length:v==='pending'?' '+m.open.length:v==='done'?' '+m.done.length:''),'filter','data-value="'+v+'" aria-pressed="'+(filter===v)+'"','sc190-chip '+(filter===v?'selected':''))).join('')+'</div></div>'+
-    (chosen.length?'<div class="sc190-tasklist">'+chosen.slice(0,8).map(taskRow).join('')+'</div>':'<div class="sc190-empty">Nenhuma tarefa nesta seleção.</div>')+
-    '<div class="sc190-cardfoot">'+button('Ver todas as tarefas','tasks')+button('+ Nova tarefa','new-task')+'</div></section>';
+    (chosen.length?'<div class="sc190-tasklist">'+(expandedTasks?chosen:chosen.slice(0,taskPreviewSize)).map(taskRow).join('')+'</div>':'<div class="sc190-empty">Nenhuma tarefa nesta seleção.</div>')+
+    '<div class="sc190-cardfoot">'+(chosen.length>taskPreviewSize?button(expandedTasks?'Recolher tarefas':'Mostrar mais '+(chosen.length-taskPreviewSize),'expand-tasks','aria-expanded="'+expandedTasks+'"'):'')+button('Ver todas as tarefas','tasks')+button('+ Nova tarefa','new-task')+'</div></section>';
 }
 function agendaPanel(m){
   const list=m.agenda.filter(x=>x.inicio).slice(0,5);
@@ -284,13 +289,14 @@ function bind(){
     const act=b.dataset.sc190;
     if(!act||act==='ready')return;
     e.preventDefault();
-    if(act==='prev'){day=addDays(day,-1);filter='all';render();}
-    else if(act==='next'){day=addDays(day,1);filter='all';render();}
-    else if(act==='today'){day=currentDay();filter='all';render();}
-    else if(act==='filter'){filter=b.dataset.value||'all';render();}
+    if(act==='prev'){day=addDays(day,-1);filter='all';expandedTasks=false;render();}
+    else if(act==='next'){day=addDays(day,1);filter='all';expandedTasks=false;render();}
+    else if(act==='today'){day=currentDay();filter='all';expandedTasks=false;render();}
+    else if(act==='filter'){filter=b.dataset.value||'all';expandedTasks=false;render();}
     else if(act==='week'||act==='month'||act==='calendar'){openDay(act==='week'?'semana':act==='month'?'mes':'dia');}
-    else if(act==='tasks')nav('tarefas');
-    else if(act==='new-task'&&typeof abrirTarefa==='function')abrirTarefa({});
+    else if(act==='expand-tasks'){expandedTasks=!expandedTasks;render();}
+    else if(act==='tasks'){if(window.SC126?.openTasks)SC126.openTasks();else nav('tarefas');}
+    else if(act==='new-task'&&typeof abrirTarefa==='function')abrirTarefa({data:day||currentDay()});
     else if(act==='projects'||act==='goals'||act==='habits'){const k=act==='projects'?'projetos':act==='goals'?'metas':'habitos';const target=asideFilter(k);if(target)target.click();else nav('organizar');}
     else if(act==='finance'){const target=asideFilter('financas');if(target)target.click();else nav('organizar');}
     else if(act==='event'){const type=b.dataset.type,id=b.dataset.id;
@@ -304,7 +310,7 @@ function bind(){
     }
   });
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
-  window.addEventListener('sc166:conta-limpa',()=>{const node=$(key);if(node)delete node.dataset.depthDay;day=currentDay();filter='all';render();});
+  window.addEventListener('sc166:conta-limpa',()=>{const node=$(key);if(node)delete node.dataset.depthDay;day=currentDay();filter='all';expandedTasks=false;render();});
   render();
 }
 function asideFilter(k){return document.querySelector('#sc183-sidebar [data-sc126-organize="'+k+'"]');}

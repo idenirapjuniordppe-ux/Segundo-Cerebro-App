@@ -40,10 +40,10 @@ function setup(){
 }
 test('HTML inclui arquivos de estrutura real e service worker os instala offline',()=>{
   assert.match(html,/sc-aura-dashboard\.css\?v=2026-11-22b/);
-  assert.match(html,/sc-aura-dashboard\.js\?v=2026-11-25a/);
+  assert.match(html,/sc-aura-dashboard\.js\?v=2026-11-29b/);
   assert.match(sw,/premium-dashboard-fiel-20261122b/);
   assert.match(sw,/sc-aura-dashboard\.css\?v=2026-11-22b/);
-  assert.match(sw,/sc-aura-dashboard\.js\?v=2026-11-25a/);
+  assert.match(sw,/sc-aura-dashboard\.js\?v=2026-11-29b/);
   assert.match(sw,/const VERSION='2026-11-20d';/);
 });
 test('Código e CSS são legíveis e não alteram dados automaticamente',()=>{
@@ -189,4 +189,23 @@ test('profundidade sinaliza apenas conclusões e progresso novos', t=>{
   const marked=query('.sc190-task.sc190-just-done');
   w.renderTudo();
   assert.equal(query('.sc190-task.sc190-just-done'),marked);
+});
+
+test('Hoje inclui tarefas sem data e permite expandir além da oitava',t=>{
+  const {dom,w}=setup();t.after(()=>dom.window.close());
+  const doc=w.document;
+  for(let i=0;i<10;i++)w.D.tarefas.push({id:'extra'+i,titulo:'Tarefa '+i,status:'aberta'});
+  w.renderTudo();
+  assert.equal(doc.querySelectorAll('#sc190-dashboard .sc190-task').length,8);
+  doc.querySelector('[data-sc190="expand-tasks"]').click();
+  assert.equal(doc.querySelectorAll('#sc190-dashboard .sc190-task').length,13);
+  assert.match(doc.querySelector('[data-sc133-task="extra9"]').textContent,/Sem data/);
+  let creation,opened=false;
+  w.abrirTarefa=task=>{creation=task;};
+  w.SC126={openTasks(){opened=true;}};
+  doc.querySelector('[data-sc190="next"]').click();
+  doc.querySelector('[data-sc190="new-task"]').click();
+  assert.equal(creation.data,'2026-11-22');
+  doc.querySelector('[data-sc190="tasks"]').click();
+  assert.equal(opened,true);
 });
