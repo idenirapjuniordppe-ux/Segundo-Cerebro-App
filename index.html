@@ -2422,7 +2422,7 @@ function sc166LimparTela(){
   var marcadorAnterior=window.sc166MarcadorVinculado;
   window.dispatchEvent(new Event('sc166:conta-saindo'));
   try{rascSalvar();}catch(e){}
-  sc166Geracao++;sc166Conta='';sc166Escopo='';sc166Confirmado=false;
+  sc166Geracao++;scContextConfirmedTasks.clear();sc166Conta='';sc166Escopo='';sc166Confirmado=false;
   CHAVE_CACHE=CHAVE_FILA=PREFIXO_FILA='';
   fila=[];pendentes=0;seqAplicado=0;ultimaSync=0;ultimoErroFila='';enviando=false;falhasSeguidas=0;atualizando=false;
   cancelarEsperaFila();gcalCache={};
@@ -2906,6 +2906,7 @@ function salvarCache(){
 }
 function lerCache(){ if(!sc166Conta)return null;try { var s = localStorage.getItem(CHAVE_CACHE); return s ? JSON.parse(s) : null; } catch(e){ return null; } }
 
+var scContextConfirmedTasks=new Set();
 function aplicarDados(r, deCache){
   if(!r||(!deCache&&!sc166Nome(r.usuario))|| (deCache&&!sc166Escopo))return false;
   if(!deCache){
@@ -2922,7 +2923,10 @@ function aplicarDados(r, deCache){
   D.versaoServidor = r.versaoServidor; D.usuario = sc166Conta; D.protegido = r.protegido;
   if(!deCache)D.sc167NotasCAS=r.sc167NotasCAS===1;
   // Cache guarda a base confirmada; a fila é reaplicada sobre ela ao reabrir o app.
-  if(!deCache) salvarCache();
+  if(!deCache){
+    if(Array.isArray(r.tarefas))scContextConfirmedTasks=new Set(r.tarefas.map(function(t){return String(t.id);}));
+    salvarCache();
+  }
   fila.forEach(efeitoLocal);
   return true;
 }
@@ -3406,6 +3410,7 @@ function montarNav(){
     '<button class="nav-m" data-v="mais" onclick="abrirMais()"><i class="fa-solid fa-ellipsis text-lg"></i>Mais</button>';
 }
 function irPara(v){
+  if(v!==vistaAtual)window.SCContexto?.context('');
   vistaAtual = v;
   document.documentElement.classList.toggle('sc-lavanda-abas', v==='organizar' || v==='biblioteca');
   if(v!=='tarefas' && modoSel){ modoSel = false; selecao = {}; }
@@ -4610,6 +4615,11 @@ function edContador(){
 }
 // Agrupa itens irmãos sem deslocar títulos, parágrafos ou os subitens de outra tarefa.
 function ordenarChecklist(itens,alterado){
+  var vazios = new Map();
+  itens = itens.filter(function(item,indice){
+    if(!item.todo && item.vazio){vazios.set(indice,item);return false;}
+    return true;
+  });
   var ordenados = [], inicio = 0;
   while(inicio < itens.length){
     var primeiro = itens[inicio];
@@ -4629,6 +4639,7 @@ function ordenarChecklist(itens,alterado){
     feitos.forEach(function(item){ ordenados.push(item); });
     if(movidoConcluido) movido.forEach(function(item){ ordenados.push(item); });
   }
+  vazios.forEach(function(item,indice){ordenados.splice(indice,0,item);});
   return ordenados;
 }
 function ordenarChecklistMd(md,indiceAlterado){
@@ -4638,7 +4649,7 @@ function ordenarChecklistMd(md,indiceAlterado){
     if(/^\s*```/.test(linha)) emCodigo = !emCodigo;
     else if(!emCodigo) lista = /^(\s*)(?:[-*]\s*\[([ xX])\]|[-*•]\s+|\d+[.)]\s+)/.exec(linha);
     var nivel = lista ? Math.min(3,Math.floor(lista[1].replace(/\t/g,'  ').length/2)) : 0;
-    return {linha:linha,indice:indice,i:nivel,todo:!!lista && lista[2] != null,ok:!!lista && /x/i.test(lista[2]||'')};
+    return {linha:linha,indice:indice,vazio:!emCodigo&&!linha.trim(),i:nivel,todo:!!lista && lista[2] != null,ok:!!lista && /x/i.test(lista[2]||'')};
   });
   return ordenarChecklist(itens,itens[indiceAlterado]);
 }
@@ -4757,7 +4768,7 @@ function edIniciar(md){
   var r = edRaiz(); if(!r) return;
   edUlt = null; edLinkSel = null; edNotaSel = null; edBarSel = null;
   r.innerHTML = '';
-  if(edAlvo === 'f-cont') md = ordenarChecklistMd(md).map(function(item){ return item.linha; }).join('\n');
+  if(edAlvo === 'f-cont' || edAlvo === 'sc138-content') md = ordenarChecklistMd(md).map(function(item){ return item.linha; }).join('\n');
   mdParaBlocos(md).forEach(function(b){ r.appendChild(edCriar(b)); });
   edNumerar(); edSync(); edNoteBind();
   if(r.getAttribute('data-ok')) return;
@@ -4943,7 +4954,7 @@ function edColar(e){
 function edOrdenarChecklist(blocoAlterado){
   var raiz = edRaiz(), blocos = edBlocos();
   var itens = blocos.map(function(b){
-    return {bloco:b,i:Number(b.getAttribute('data-i'))||0,todo:b.getAttribute('data-t')==='todo',ok:b.getAttribute('data-ok')==='1'};
+    return {bloco:b,vazio:b.getAttribute('data-t')==='p'&&!b.querySelector('.b-t')?.textContent.trim(),i:Number(b.getAttribute('data-i'))||0,todo:b.getAttribute('data-t')==='todo',ok:b.getAttribute('data-ok')==='1'};
   });
   var atual = raiz.firstElementChild;
   ordenarChecklist(itens,itens.find(function(item){ return item.bloco === blocoAlterado; })).forEach(function(item){
@@ -6560,7 +6571,7 @@ function marcarHabito(hid, dia){ vibra(10);
   if(window.SC151FX)SC151FX.track(cmd);
   efeitoLocal(cmd);renderTudo();drenarFila();
   if(cmd.feito&&window.SC151FX)SC151FX.localHabit(hid);
-  if(cmd.feito && hab.id) Celebracao.habito(hab,anterior,sequencia(hab));
+  if(cmd.feito && hab.id){window.SCContexto?.habitCompleted(hid,dia);Celebracao.habito(hab,anterior,sequencia(hab));}
 }
 function renderMetas(){
   var hoje = hojeISO(), dias = [];
@@ -6952,7 +6963,7 @@ function abrirHabito(x){
     campo('Dias da semana', '<div class="flex gap-2 flex-wrap">'+ORDEM_DIAS.map(function(d){ return '<label class="flex items-center gap-1 text-sm"><input type="checkbox" class="f-dia" value="'+d[0]+'" '+(sel.indexOf(String(d[0]))>=0?'checked':'')+'>'+d[1]+'</label>'; }).join('')+'</div>') +
     '<label class="flex items-center gap-2 text-sm"><input type="checkbox" id="f-ativo" '+(hb.ativo!=='Não'?'checked':'')+'> Ativo</label>'+
     (id?'<p class="subt">'+h(SC167.habitCaption(hb,hojeISO()))+'</p><button type="button" class="btn btn-s" data-sc167-habit="'+h(id)+'" data-action="toggle">'+(hb.ativo==='Não'?'Retomar hábito':'Pausar hábito')+'</button>'+
-      '<details class="sc126-details"><summary>Recuperar registro</summary><label class="rot" for="sc167-habit-date">Dia da prática</label><input id="sc167-habit-date" class="input" type="date" max="'+hojeISO()+'"><button type="button" class="btn btn-s" data-sc167-habit="'+h(id)+'" data-action="recover">Registrar prática</button></details>':''),
+      '<details class="sc126-details"><summary>Recuperar registro</summary><label class="rot" for="sc167-habit-date">Dia da prática</label><input id="sc167-habit-date" class="input" type="date" max="'+hojeISO()+'"><button type="button" class="btn btn-s" data-sc167-habit="'+h(id)+'" data-action="recover">Registrar prática</button></details>':'')+(id?(window.SCContexto?.habit(id)||''):''),
     rodape(id ? C('excluirItem','habitos',id) : '', C('salvarHabitoModal', id)));
 }
 function salvarHabitoModal(id){
@@ -8859,7 +8870,7 @@ function abrirRotina(ri, dia, origem){
   abrirModal('Bloco de rotina · ' + h(r.titulo),
     '<p class="subt">Este bloco se repete toda semana. Mude só <b>' + h(dataBonita(dia)) + '</b> ou edite a rotina inteira.</p>' +
     linha2(campo('Início', inp('rx-ini', ex.inicio || r.inicio, 'time')), campo('Fim', inp('rx-fim', ex.fim || r.fim, 'time'))) +
-    rotinaDetalheCampo(ri,dia,ex) +
+    rotinaDetalheCampo(ri,dia,ex) + (window.SCContexto?.routine(ri,dia)||'') +
     '<button class="btn '+(ex.feito ? 'btn-s' : 'btn-p')+' w-full" onclick="'+C('rotinaConcluir',ri,dia)+'">'+(ex.feito ? '↩ Reabrir (desfazer conclusão)' : '✓ Concluir neste dia')+'</button>' +
     '<div class="grid grid-cols-2 gap-2"><button class="btn btn-s" onclick="'+C('rotinaSoHoje',ri,dia)+'">Só neste dia</button><button class="btn btn-s" onclick="'+C('rotinaPular',ri,dia)+'">Pular neste dia</button></div>' +
     (ex.inicio || ex.fim ? '<button class="btn btn-s w-full" onclick="'+C('rotinaRestaurar',ri,dia)+'">Voltar ao horário normal</button>' : '') +
@@ -13047,7 +13058,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-11-29b";</script>
+<script>window.SC_SHELL_REVISION = "2026-11-30a";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -13158,7 +13169,7 @@ function render(suf){const {field,session}=sessionFor(suf),box=el('captura-prev'
 window.vozPainel=render;
 window.vozPreparar=function(shift,suf){suf=suf||'';const field=el('captura'+suf);if(!field||!field.value.trim())return;
  if(/^(?:nao|não)\s+(?:salve|salvar|crie|criar|adicione|adicionar|agende|agendar)\b/i.test(field.value.trim())){toast('Entendido: nenhum registro foi criado.');return;}
- const text=textoCaptura(suf),old=vozRascunhos.get(field);if(old&&old.texto===text){render(suf);return;}
+ const text=textoCaptura(suf);if(window.SCContexto?.capture(text))return;const old=vozRascunhos.get(field);if(old&&old.texto===text){render(suf);return;}
  const cards=vozCartoes(field,text,!!shift);if(!cards||cards.length>12){toast('Divida em até 12 itens.',true);return;}
  vozRascunhos.set(field,{texto:text,cartoes:cards});render(suf);
 };
@@ -13442,7 +13453,7 @@ function send(suf){
  if(s.blockedUntil>Date.now()){paint(suf,s.answer);return;}
  if(inflight){schedule(suf);return;}if(s.last===text)return;
  clearTimeout(s.timer);s.last=text;
- if(window.SC145){try{const answer=SC145.local(text);if(answer){s.answer=answer;remember(text,answer);clear(suf,field);paint(suf,answer);return;}}catch(e){s.answer=e.message;s.armed=false;s.last='';paint(suf,s.answer);return;}}
+ if(window.SC145){try{const answer=window.SCContexto?.capture(text)||SC145.local(text);if(answer){s.answer=answer;remember(text,answer);clear(suf,field);paint(suf,answer);return;}}catch(e){s.answer=e.message;s.armed=false;s.last='';paint(suf,s.answer);return;}}
  if(/^(desfazer|desfaça|desfaca|desfazer última ação|desfazer ultima acao)[.!]?$/i.test(text)){
   try{s.answer=undoLast();remember(text,s.answer);clear(suf,field);}catch(e){s.answer=e.message;s.armed=false;s.last='';}paint(suf,s.answer);return;
  }
@@ -13547,14 +13558,14 @@ function projectQueue(id){return ordenarTarefas(rows('tarefas').filter(t=>String
 function projectCard(p){const rel=related(p),{count:n,done:completed,percent}=SC167.project(p.id),pending=projectQueue(p.id);
  return '<article class="sc129-project"><div class="sc129-project-head"><button class="sc126-row-main" '+openAttr('projetos',p.id)+'><strong>'+esc(name(p))+'</strong></button>'+button('⋯','data-sc129-project-menu="'+esc(p.id)+'" aria-label="Opções do projeto '+esc(name(p))+'"')+'</div><div class="sc129-progress" role="progressbar" aria-label="Tarefas concluídas" aria-valuenow="'+percent+'" aria-valuemin="0" aria-valuemax="100"><span style="width:'+percent+'%"></span></div><p class="sc126-caption">'+completed+' de '+n+' tarefas concluídas</p><div class="sc129-relations">'+[['tarefas','Tarefas'],['notas','Notas'],['eventos','Agenda'],['metas','Metas'],...(window.SC160?[['mural','Mural']]:[]),['arquivos','Arquivos']].map(([k,title])=>button(title+((k==='mural'||k==='arquivos')?'':' '+rel[k].length),'data-sc129-project="'+esc(p.id)+'" data-pane="'+k+'"')).join('')+'</div>'+(pending.length?row('tarefas',pending[0],meta(pending[0]),true,true):'<p class="sc126-caption">Sem tarefas pendentes.</p>')+(completed.length?'<details class="sc126-details"><summary>Concluídas · '+completed.length+'</summary>'+completed.map(t=>row('tarefas',t,meta(t),true)).join('')+'</details>':'')+'</article>';
 }
-function projectDetail(id,pane){const p=rows('projetos').find(p=>String(p.id)===String(id));if(!p){toast('Projeto não encontrado.',true);return}const rel=related(p);pane=(Object.hasOwn(rel,pane)||(pane==='mural'&&window.SC160)||pane==='arquivos')?pane:'tarefas';
+function projectDetail(id,pane){window.SCContexto?.context(id);const p=rows('projetos').find(p=>String(p.id)===String(id));if(!p){toast('Projeto não encontrado.',true);return}const rel=related(p);pane=(Object.hasOwn(rel,pane)||(pane==='mural'&&window.SC160)||pane==='arquivos')?pane:'tarefas';
  const items=(rel[pane]||[]).slice().sort((a,b)=>Number(done(a))-Number(done(b)));let content='';
  if(pane==='tarefas'){const pending=projectQueue(id),finished=items.filter(t=>sc155Lifecycle(t)==='done');content=list(pending.map((t,i)=>row('tarefas',t,meta(t),true,i===0)).join(''),'Sem tarefas pendentes.')+(finished.length?'<details class="sc126-details"><summary>Concluídas · '+finished.length+'</summary>'+list(finished.map(t=>row('tarefas',t,meta(t),true)).join(''),'')+'</details>':'')+button('Nova tarefa vinculada','data-sc126-linked="projetos" data-id="'+esc(id)+'"');}
  else if(pane==='mural'){content=SC160.board(id);}
  else if(pane==='arquivos'){content=window.SCDrive?SCDrive.shell(id):'<p>Arquivos não disponíveis nesta versão.</p>';}
  else {content=list(items.map(x=>row(pane,x,meta(x))).join(''),'Nenhum registro vinculado.');if(pane==='notas')content+=button('Nova nota vinculada','data-sc129-new-note="'+esc(id)+'"');if(pane==='eventos')content+=button('Novo compromisso vinculado','data-sc129-new-event="'+esc(id)+'"');if(pane==='metas')content+=button('Nova meta vinculada','data-sc129-new-goal="'+esc(id)+'"');}
  const tabs='<div class="sc129-relations">'+[['tarefas','Tarefas'],['notas','Notas'],['eventos','Agenda'],['metas','Metas'],...(window.SC160?[['mural','Mural']]:[]),['arquivos','Arquivos']].map(([k,t])=>button(t+((k==='mural'||k==='arquivos')?'':' '+rel[k].length),'data-sc129-project="'+esc(id)+'" data-pane="'+k+'" aria-pressed="'+(pane===k)+'"')).join('')+'</div>';
- abrirModal(name(p),'<div class="sc126-page">'+SC167.projectPanel(id)+tabs+content+'<div class="sc126-tools">'+button('Editar projeto','data-sc126-edit="projetos" data-id="'+esc(id)+'"')+'</div></div>','');const body=$('modal-corpo');body.dataset.sc126Detail='projetos';body.dataset.sc126Id=id;
+ abrirModal(name(p),'<div class="sc126-page">'+SC167.projectPanel(id)+(window.SCContexto?.project(id)||'')+tabs+content+'<div class="sc126-tools">'+button('Editar projeto','data-sc126-edit="projetos" data-id="'+esc(id)+'"')+'</div></div>','');const body=$('modal-corpo');body.dataset.sc126Detail='projetos';body.dataset.sc126Id=id;
  if(pane==='arquivos'&&window.SCDrive)SCDrive.mount(id);
 }
 function archived(n){return /(?:^|[,;\s])#?arquivado(?:$|[,;\s])/i.test(String(n.etiquetas||''))}
@@ -13613,10 +13624,10 @@ function renderHome(){const host=$('sc100-home');if(!host)return;let cal=$('sc12
 }
 function contextBar(){let bar=$('sc126-context-bar');if(!bar){bar=document.createElement('div');bar.id='sc126-context-bar';$('v-hoje').parentNode.insertBefore(bar,$('v-hoje'))}const v=vistaAtual;bar.innerHTML=['agenda','tarefas','metas','notas','config'].includes(v)?button('‹ '+(v==='config'?'Voltar':v==='agenda'?'Hoje':v==='notas'?'Biblioteca':'Organizar'),'data-sc126-route="'+(v==='config'?'hoje':tabFor(v))+'"','sc126-back'):'';}
 function refresh(){if(busy)return;busy=true;try{nav();contextBar();if(vistaAtual==='organizar')renderOrganize();if(vistaAtual==='biblioteca')renderLibrary();if(vistaAtual==='hoje')renderHome()}finally{busy=false}}
-function detail(type,id){if(type==='projetos')return projectDetail(id,'tarefas');const x=rows(type).find(x=>String(x.id)===String(id));if(!x){toast('Registro não encontrado.',true);return}if(type==='notas'){if(window.SC138Notes)return SC138Notes.open(id);return abrirNota(id);}if(type==='eventos')return abrirEvento(id);if(type==='habitos')return abrirHabito(id);if(type==='financas'&&window.SC146)return SC146.edit(id);if(type==='estudos'||type==='financas'){SC10.open(type);SC10.edit(id);return}
+function detail(type,id){if(type!=='projetos')window.SCContexto?.context(type==='tarefas'?obter('tarefas',id).projeto:'');if(type==='projetos')return projectDetail(id,'tarefas');const x=rows(type).find(x=>String(x.id)===String(id));if(!x){toast('Registro não encontrado.',true);return}if(type==='notas'){if(window.SC138Notes)return SC138Notes.open(id);return abrirNota(id);}if(type==='eventos')return abrirEvento(id);if(type==='habitos')return abrirHabito(id);if(type==='financas'&&window.SC146)return SC146.edit(id);if(type==='estudos'||type==='financas'){SC10.open(type);SC10.edit(id);return}
  let html='<div class="sc126-page"><p class="sc126-caption">'+esc(meta(x))+'</p><div class="sc126-tools">'+button('Editar', 'data-sc126-edit="'+type+'" data-id="'+esc(id)+'"')+(type==='tarefas'&&sc155Lifecycle(x)==='open'?button('Reprogramar','data-sc154-reschedule="tarefas" data-id="'+esc(id)+'"'):'')+(type==='tarefas'?button(done(x)?'Reabrir':'Concluir','data-sc126-check="'+esc(id)+'"'):'')+'</div>';
- if(type==='tarefas'){html+=(window.SCAutomacoes?.actions(x)||'')+(window.SCRegistros?.plannerAction(x)||'');html+=window.SC145?SC145.dependencyHTML(x):'';const project=rows('projetos').find(p=>String(p.id)===String(x.projeto)),goal=rows('metas').find(p=>String(p.id)===String(x.meta_id));html+='<div class="sc126-chips">'+[project&&button('Projeto: '+name(project),openAttr('projetos',project.id),''),goal&&button('Meta: '+name(goal),openAttr('metas',goal.id),'')].filter(Boolean).join('')+'</div>';html+=window.sc143AlertHTML?sc143AlertHTML('tarefas',x):'';if(x.notas)html+='<p style="white-space:pre-wrap">'+esc(String(x.notas).replace(/\s*\[(?:depende:[^\]\r\n]+|planner:(?:auto|fixo))\]/g,''))+'</p>';
- }else{const tasks=rows('tarefas').filter(t=>String(type==='projetos'?t.projeto:t.meta_id)===String(id));html+='<h2>Tarefas vinculadas</h2>'+list(tasks.slice().sort((a,b)=>Number(done(a))-Number(done(b))).map(t=>row('tarefas',t,meta(t),true)).join(''),'Nenhuma tarefa vinculada.')+button('Nova tarefa vinculada','data-sc126-linked="'+type+'" data-id="'+esc(id)+'"');if(type==='projetos'){const goals=rows('metas').filter(m=>String(m.projeto)===String(id));if(goals.length)html+='<h2>Metas vinculadas</h2>'+list(goals.map(m=>row('metas',m,meta(m))).join(''),'')}if(type==='projetos'){const marker='[['+String(x.nome||'').toLocaleLowerCase('pt-BR')+']]',tag='#'+String(x.nome||'').toLocaleLowerCase('pt-BR').replace(/\s+/g,'-');const notes=rows('notas').filter(n=>String(n.conteudo||'').toLocaleLowerCase('pt-BR').includes(marker)||String(n.etiquetas||'').toLocaleLowerCase('pt-BR').split(/[ ,;]+/).includes(tag));if(notes.length)html+='<h2>Notas vinculadas</h2>'+list(notes.map(n=>row('notas',n,n.area)).join(''),'')}if(x.descricao)html+='<p class="sc126-caption" style="white-space:pre-wrap">'+esc(x.descricao)+'</p>'}
+ if(type==='tarefas'){html+=(window.SCAutomacoes?.actions(x)||'')+(window.SCRegistros?.plannerAction(x)||'')+(window.SCContexto?.sync(id)||'');html+=window.SC145?SC145.dependencyHTML(x):'';const project=rows('projetos').find(p=>String(p.id)===String(x.projeto)),goal=rows('metas').find(p=>String(p.id)===String(x.meta_id));html+='<div class="sc126-chips">'+[project&&button('Projeto: '+name(project),openAttr('projetos',project.id),''),goal&&button('Meta: '+name(goal),openAttr('metas',goal.id),'')].filter(Boolean).join('')+'</div>';html+=window.sc143AlertHTML?sc143AlertHTML('tarefas',x):'';if(x.notas)html+='<p style="white-space:pre-wrap">'+esc(String(x.notas).replace(/\s*\[(?:depende:[^\]\r\n]+|planner:(?:auto|fixo))\]/g,''))+'</p>';
+ }else{html+=window.SCContexto?.goal(id)||'';const tasks=rows('tarefas').filter(t=>String(type==='projetos'?t.projeto:t.meta_id)===String(id));html+='<h2>Tarefas vinculadas</h2>'+list(tasks.slice().sort((a,b)=>Number(done(a))-Number(done(b))).map(t=>row('tarefas',t,meta(t),true)).join(''),'Nenhuma tarefa vinculada.')+button('Nova tarefa vinculada','data-sc126-linked="'+type+'" data-id="'+esc(id)+'"');if(type==='projetos'){const goals=rows('metas').filter(m=>String(m.projeto)===String(id));if(goals.length)html+='<h2>Metas vinculadas</h2>'+list(goals.map(m=>row('metas',m,meta(m))).join(''),'')}if(type==='projetos'){const marker='[['+String(x.nome||'').toLocaleLowerCase('pt-BR')+']]',tag='#'+String(x.nome||'').toLocaleLowerCase('pt-BR').replace(/\s+/g,'-');const notes=rows('notas').filter(n=>String(n.conteudo||'').toLocaleLowerCase('pt-BR').includes(marker)||String(n.etiquetas||'').toLocaleLowerCase('pt-BR').split(/[ ,;]+/).includes(tag));if(notes.length)html+='<h2>Notas vinculadas</h2>'+list(notes.map(n=>row('notas',n,n.area)).join(''),'')}if(x.descricao)html+='<p class="sc126-caption" style="white-space:pre-wrap">'+esc(x.descricao)+'</p>'}
  abrirModal(name(x),html+'</div>','');const body=$('modal-corpo');body.dataset.sc126Detail=type;body.dataset.sc126Id=id;
 }
 function editor(type,id){const fn={tarefas:abrirTarefa,projetos:abrirProjeto,metas:abrirMeta,habitos:abrirHabito,notas:abrirNota}[type];if(fn)fn(id||{})}
@@ -14203,7 +14214,7 @@ function budgets(){try{const b=JSON.parse(D.config.sc146_budgets||'{}');return b
 function visible(){const q=norm(query).split(/\s+/).filter(Boolean);return monthRows().filter(x=>(status==='todas'||x.status===status)&&(kind==='todos'||x.tipo===kind)&&q.every(t=>norm([x.descricao,x.categoria,x.area,x.notas].join(' ')).includes(t))).sort((a,b)=>Number(a.status==='pago')-Number(b.status==='pago')||String(a.data).localeCompare(String(b.data))||String(a.descricao).localeCompare(String(b.descricao),'pt-BR'));}
 function row(x){const paid=x.status==='pago',receipt=x.tipo==='receita',late=!paid&&sc120Date_(x.data)&&x.data<hojeISO(),label=paid?(receipt?'Recebido':'Pago'):(receipt?'A receber':'A pagar');return '<article class="sc146-row"><span class="sc146-sign '+(receipt?'income':'expense')+'" aria-label="'+(receipt?'Entrada':'Saída')+'">'+(receipt?'+':'−')+'</span><button class="sc146-main" data-sc146="edit" data-id="'+esc(x.id)+'"><strong>'+esc(x.descricao||'Sem descrição')+'</strong><small>'+esc(date(x.data)+(x.categoria?' · '+x.categoria:''))+'</small><span class="sc146-badge '+(late?'late':'')+'">'+(late?'Vencido · ':'')+label+'</span>'+(x.data>hojeISO()&&paid?'<span class="sc146-badge">Data futura</span>':'')+'</button><div class="sc146-amount"><strong>'+money(valid(x)?Number(x.valor_centavos):NaN)+'</strong>'+(paid?'':'<button type="button" class="btn" data-sc146="settle" data-id="'+esc(x.id)+'">'+(receipt?'Marcar recebido':'Marcar pago')+'</button>')+'</div></article>';}
 function duplicates(items=monthRows()){const groups=new Map();items.filter(valid).forEach(x=>{const key=[norm(x.descricao),x.data,x.tipo,String(Number(x.valor_centavos))].join('|');if(!groups.has(key))groups.set(key,[]);groups.get(key).push(x);});return [...groups.values()].filter(a=>a.length>1);}
-function html(){const a=account(),t=totals(monthRows()),items=visible(),pending=items.filter(x=>x.status!=='pago'),paid=items.filter(x=>x.status==='pago'),b=budgets()[month]||{},dup=duplicates();const card=(label,value,style='')=>'<div class="sc146-card '+style+'"><small>'+label+'</small><strong>'+(t.invalidos?'—':money(value))+'</strong></div>';return '<section class="sc146-root" data-month="'+month+'"><div class="sc146-month"><button class="btn" data-sc146="prev" aria-label="Mês anterior">‹</button><label><span class="sc146-sr">Mês dos lançamentos</span><input type="month" data-sc146-month value="'+month+'" aria-label="Mês dos lançamentos"></label><button class="btn" data-sc146="next" aria-label="Próximo mês">›</button></div><div class="sc146-summary"><div class="sc146-card sc147-balance"><small>Saldo em conta agora</small><strong>'+(a&&!a.invalid?money(a.balance):'—')+'</strong><details class="sc147-details"><summary>'+(a?'Ver detalhes':'Informar saldo da conta')+'</summary><div><button class="btn" data-sc146="account">'+(a?'Ajustar saldo inicial':'Informar saldo inicial')+'</button>'+(a?'<p class="sc146-caption">Saldo inicial '+money(a.initial)+' em '+esc(date(a.date))+'. Movimentos pagos/recebidos até hoje.</p>':'')+'<p class="sc146-caption">Recebido no mês '+money(t.recebido)+' · Pago no mês '+money(t.pago)+'</p><p class="sc146-caption">Previsto após pendências: '+(a&&!a.invalid?money(a.balance+totals(all().filter(x=>x.status==='pendente')).receber-totals(all().filter(x=>x.status==='pendente')).pagar):'Informe o saldo inicial')+'</p></div></details></div></div><div class="sc147-pending"><span>A pagar <strong>'+money(t.pagar)+'</strong></span><span>A receber <strong>'+money(t.receber)+'</strong></span></div>' +(t.vencidos?'<p class="sc146-alert">'+t.vencidos+' lançamento(s) pendente(s) com prazo passado neste mês.</p>':'')+(t.invalidos?'<p class="sc146-alert">Há valores ou registros inválidos neste mês. Revise-os antes de usar o resumo.</p>':'')+'<div class="sc146-toolbar"><button class="btn btn-p" data-sc146="new">Novo lançamento</button><details class="sc146-more"><summary class="btn">Planejar e exportar</summary><div><button class="btn" data-sc146="budget">Orçamento por categoria</button><button class="btn" data-sc146="subscriptions">Assinaturas</button><button class="btn" data-sc146="export">Exportar mês em CSV</button><p class="sc146-caption">Saldo da conta calculado a partir do saldo inicial e movimentos pagos/recebidos até hoje. Previsão inclui pendentes. Repetições são previsões, sem cobranças automáticas.</p></div></details></div><details class="sc147-filter"><summary class="btn">Filtrar lançamentos</summary><div class="sc146-filters"><select data-sc146-status aria-label="Filtrar situação">'+[['todas','Todos'],['pendente','Pendentes'],['pago','Liquidados']].map(([k,v])=>'<option value="'+k+'" '+(k===status?'selected':'')+'>'+v+'</option>').join('')+'</select><select data-sc146-kind aria-label="Filtrar movimento">'+[['todos','Entradas e saídas'],['receita','Entradas'],['despesa','Saídas']].map(([k,v])=>'<option value="'+k+'" '+(k===kind?'selected':'')+'>'+v+'</option>').join('')+'</select><input type="search" class="input" data-sc146-query value="'+esc(query)+'" aria-label="Buscar lançamentos" placeholder="Buscar lançamento ou categoria"></div></details><h3 class="sc147-list-title">Lançamentos do mês</h3><div class="sc146-results">'+listHTML(pending,paid)+'</div><details class="sc126-details"><summary>Por categoria e orçamento</summary>'+Object.entries(t.categorias).sort((a,b)=>b[1]-a[1]).map(([cat,value])=>'<div class="sc146-category"><strong>'+esc(cat)+'</strong><span>'+money(value)+(Number.isSafeInteger(b[cat])&&b[cat]>0?' de '+money(b[cat])+' · '+Math.round(value/b[cat]*100)+'%':'')+'</span>'+(b[cat]>0?'<progress max="100" value="'+Math.min(100,Math.round(value/b[cat]*100))+'" aria-label="Orçamento comprometido: '+esc(cat)+'"></progress>':'')+'</div>').join('')+'<p class="sc146-caption">Valores comprometidos: despesas pagas e pendentes do mês.</p></details>'+(dup.length?'<details class="sc126-details"><summary>Possíveis lançamentos repetidos · '+dup.length+'</summary>'+dup.map(g=>'<p>'+esc(g[0].descricao)+' · '+money(Number(g[0].valor_centavos))+' · '+esc(date(g[0].data))+' · '+g.length+' registros</p>').join('')+'<p class="sc146-caption">Confira antes de excluir. Nenhum registro é removido automaticamente.</p></details>':'')+'</section>';}
+function html(){const a=account(),t=totals(monthRows()),items=visible(),pending=items.filter(x=>x.status!=='pago'),paid=items.filter(x=>x.status==='pago'),b=budgets()[month]||{},dup=duplicates();const card=(label,value,style='')=>'<div class="sc146-card '+style+'"><small>'+label+'</small><strong>'+(t.invalidos?'—':money(value))+'</strong></div>';return '<section class="sc146-root" data-month="'+month+'">'+(window.SCContexto?.finance()||'')+'<div class="sc146-month"><button class="btn" data-sc146="prev" aria-label="Mês anterior">‹</button><label><span class="sc146-sr">Mês dos lançamentos</span><input type="month" data-sc146-month value="'+month+'" aria-label="Mês dos lançamentos"></label><button class="btn" data-sc146="next" aria-label="Próximo mês">›</button></div><div class="sc146-summary"><div class="sc146-card sc147-balance"><small>Saldo em conta agora</small><strong>'+(a&&!a.invalid?money(a.balance):'—')+'</strong><details class="sc147-details"><summary>'+(a?'Ver detalhes':'Informar saldo da conta')+'</summary><div><button class="btn" data-sc146="account">'+(a?'Ajustar saldo inicial':'Informar saldo inicial')+'</button>'+(a?'<p class="sc146-caption">Saldo inicial '+money(a.initial)+' em '+esc(date(a.date))+'. Movimentos pagos/recebidos até hoje.</p>':'')+'<p class="sc146-caption">Recebido no mês '+money(t.recebido)+' · Pago no mês '+money(t.pago)+'</p><p class="sc146-caption">Previsto após pendências: '+(a&&!a.invalid?money(a.balance+totals(all().filter(x=>x.status==='pendente')).receber-totals(all().filter(x=>x.status==='pendente')).pagar):'Informe o saldo inicial')+'</p></div></details></div></div><div class="sc147-pending"><span>A pagar <strong>'+money(t.pagar)+'</strong></span><span>A receber <strong>'+money(t.receber)+'</strong></span></div>' +(t.vencidos?'<p class="sc146-alert">'+t.vencidos+' lançamento(s) pendente(s) com prazo passado neste mês.</p>':'')+(t.invalidos?'<p class="sc146-alert">Há valores ou registros inválidos neste mês. Revise-os antes de usar o resumo.</p>':'')+'<div class="sc146-toolbar"><button class="btn btn-p" data-sc146="new">Novo lançamento</button><details class="sc146-more"><summary class="btn">Planejar e exportar</summary><div><button class="btn" data-sc146="budget">Orçamento por categoria</button><button class="btn" data-sc146="subscriptions">Assinaturas</button><button class="btn" data-sc146="export">Exportar mês em CSV</button><p class="sc146-caption">Saldo da conta calculado a partir do saldo inicial e movimentos pagos/recebidos até hoje. Previsão inclui pendentes. Repetições são previsões, sem cobranças automáticas.</p></div></details></div><details class="sc147-filter"><summary class="btn">Filtrar lançamentos</summary><div class="sc146-filters"><select data-sc146-status aria-label="Filtrar situação">'+[['todas','Todos'],['pendente','Pendentes'],['pago','Liquidados']].map(([k,v])=>'<option value="'+k+'" '+(k===status?'selected':'')+'>'+v+'</option>').join('')+'</select><select data-sc146-kind aria-label="Filtrar movimento">'+[['todos','Entradas e saídas'],['receita','Entradas'],['despesa','Saídas']].map(([k,v])=>'<option value="'+k+'" '+(k===kind?'selected':'')+'>'+v+'</option>').join('')+'</select><input type="search" class="input" data-sc146-query value="'+esc(query)+'" aria-label="Buscar lançamentos" placeholder="Buscar lançamento ou categoria"></div></details><h3 class="sc147-list-title">Lançamentos do mês</h3><div class="sc146-results">'+listHTML(pending,paid)+'</div><details class="sc126-details"><summary>Por categoria e orçamento</summary>'+Object.entries(t.categorias).sort((a,b)=>b[1]-a[1]).map(([cat,value])=>'<div class="sc146-category"><strong>'+esc(cat)+'</strong><span>'+money(value)+(Number.isSafeInteger(b[cat])&&b[cat]>0?' de '+money(b[cat])+' · '+Math.round(value/b[cat]*100)+'%':'')+'</span>'+(b[cat]>0?'<progress max="100" value="'+Math.min(100,Math.round(value/b[cat]*100))+'" aria-label="Orçamento comprometido: '+esc(cat)+'"></progress>':'')+'</div>').join('')+'<p class="sc146-caption">Valores comprometidos: despesas pagas e pendentes do mês.</p></details>'+(dup.length?'<details class="sc126-details"><summary>Possíveis lançamentos repetidos · '+dup.length+'</summary>'+dup.map(g=>'<p>'+esc(g[0].descricao)+' · '+money(Number(g[0].valor_centavos))+' · '+esc(date(g[0].data))+' · '+g.length+' registros</p>').join('')+'<p class="sc146-caption">Confira antes de excluir. Nenhum registro é removido automaticamente.</p></details>':'')+'</section>';}
 function listHTML(pending,paid){const items=pending.concat(paid);if(!items.length)return '<p class="sc146-empty">Nenhum lançamento com estes filtros neste mês.</p>';if(status==='pago')return paid.map(row).join('');return (pending.length?pending.map(row).join(''):'<p class="sc146-empty">Nenhuma pendência com estes filtros.</p>')+(status==='todas'&&paid.length?'<details class="sc146-paid"><summary>Liquidados · '+paid.length+'</summary>'+paid.map(row).join('')+'</details>':'');}
 function refresh(){document.querySelectorAll('.sc146-root').forEach(root=>{const holder=document.createElement('template');holder.innerHTML=html();const next=holder.content.firstElementChild;if(root.dataset.month===month){for(const selector of ['.sc146-paid','.sc146-more','.sc147-details','.sc147-filter',':scope > details.sc126-details']){const old=root.querySelector(selector),fresh=next.querySelector(selector);if(old&&fresh)fresh.open=old.open;}}root.replaceWith(next);});}
 function refreshList(root){const items=visible();root.querySelector('.sc146-results').innerHTML=listHTML(items.filter(x=>x.status!=='pago'),items.filter(x=>x.status==='pago'));}
@@ -14437,7 +14448,7 @@ function openRoutine(ri,d){
  const draft={ri:Number(ri),day:d,key:String(rotChave(r)),base:JSON.stringify(r),exception:JSON.stringify(ex),epoch:sc166Geracao};
  routineDraft=draft;
  abrirModal('Rotina flexível · '+esc(r.titulo),'<div class="sc170-form" id="sc170-routine-panel"><p>'+esc(dateText(d)+' · '+r.flexivel.minutos+' min entre '+r.inicio+' e '+r.fim)+'</p>'+
-  '<p id="sc170-routine-message" role="status"></p>'+rotinaDetalheCampo(ri,d,ex)+'<div class="sc170-action-row">'+
+  '<p id="sc170-routine-message" role="status"></p>'+rotinaDetalheCampo(ri,d,ex)+(window.SCContexto?.routine(ri,d)||'')+'<div class="sc170-action-row">'+
   (ex.inicio&&!ex.skip?action(ex.feito?'Reabrir':'Concluir neste dia','complete-routine',d,ri):'')+
   (!ex.skip&&!ex.feito?action('Pular neste dia','skip-routine',d,ri):'')+
   action('Editar rotina semanal','edit-routine',d,ri)+'</div></div>',footer('Confirmar horário','accept-routine'));
@@ -15070,13 +15081,13 @@ label[for="sc154-time"],#sc169-move-date{min-width:0}
 (function(){'use strict';let draft=null;
 const $=id=>document.getElementById(id),esc=x=>h(String(x||'')),finger=x=>JSON.stringify([x.data||'',x.hora||'',x.status||'',x.duracao||'',x.lembrete||'',window.SC170?.deadline(x)||'']);
 function shortcuts(attr){return '<div class="sc154-shortcuts" role="group" aria-label="Escolher data"><button type="button" class="btn" data-sc154-day="0" '+attr+'>Hoje</button><button type="button" class="btn" data-sc154-day="1" '+attr+'>Amanhã</button><button type="button" class="btn" data-sc154-choose '+attr+'>Escolher data</button></div>';}
-function open(id){
+function open(id,proposedDay){
  const x=obter('tarefas',id);
  if(!x.id||sc155Lifecycle(x)!=='open'){toast('A tarefa não está em aberto.',true);return;}
  draft={id,before:finger(x),epoch:sc166Geracao};
- const start=sc120Date_(x.data)&&x.data>=hojeISO()?x.data:hojeISO();
+ const start=sc120Date_(proposedDay)?proposedDay:sc120Date_(x.data)&&x.data>=hojeISO()?x.data:hojeISO();
  abrirModal('Reprogramar tarefa','<div class="sc154-form" id="sc169-move-form"><strong>'+esc(x.titulo)+'</strong>'+(window.SC170?.deadlineCaption(x)?'<small>'+esc(SC170.deadlineCaption(x))+'</small>':'')+shortcuts('')+
-  '<label id="sc169-move-date" hidden>Planejado para<input class="input" id="sc154-date" type="date" value="'+esc(start)+'" required></label>'+
+  '<label id="sc169-move-date" '+(proposedDay?'':'hidden')+'>Planejado para<input class="input" id="sc154-date" type="date" value="'+esc(start)+'" required></label>'+
   '<label>Hora de início<input class="input" id="sc154-time" type="time" value="'+esc(x.hora)+'"></label>'+
   '<label>Lembrete no Google Agenda'+selHtml('sc171-move-reminder',opcoesLembreteTarefa(x.lembrete),lembreteValor(x.lembrete))+'</label>'+
   '<p id="sc171-move-reminder-hint" class="sc171-reminder-hint" role="status" hidden></p>'+
@@ -15685,8 +15696,9 @@ document.addEventListener('click',function(e){
 <link rel="stylesheet" href="./sc-botoes-compactos.css?v=2026-11-21c">
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
 <link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-11-22b">
-<script src="./sc-automacoes.js?v=2026-11-25a"></script>
-<script src="./sc-aura-dashboard.js?v=2026-11-29b"></script>
-<script src="./sc-registros-planner.js?v=2026-11-29a"></script>
+<script src="./sc-automacoes.js?v=2026-11-30a"></script>
+<script src="./sc-aura-dashboard.js?v=2026-11-30a"></script>
+<script src="./sc-registros-planner.js?v=2026-11-30a"></script>
+<script src="./sc-contexto.js?v=2026-11-30a"></script>
 </body></html>
 

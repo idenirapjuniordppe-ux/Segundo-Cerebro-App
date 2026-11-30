@@ -291,3 +291,73 @@ test('Planner usa sessões medidas e só reserva uma janela após confirmação'
  assert.equal(w.D.tarefas[0].duracao,'35');
  assert.ok(w.D.tarefas[0].hora);
 });
+
+test('checklist ordena linhas marcadas na edição sem regravar uma nota intocada',async t=>{
+ const original='- [x] Primeiro concluído\n\n- [ ] Pendente\n- [x] Outro concluído';
+ const {w,q}=await app(t,{notas:[{id:'n1',titulo:'Atendimentos',conteudo:original,colunas_nota:'2'}]});
+ w.SC138Notes.open('n1');w.SC138Notes.start('n1');
+ assert.match(q('#ed .blk[data-t="todo"]').textContent,/Pendente/);
+ assert(w.SC138Notes.finish());
+ assert.equal(w.D.notas[0].conteudo,original);
+ assert.equal(w.lerFila().length,0);
+});
+
+test('contexto reaproveita dependências, confirma captura ambígua e mostra gravação em fila',async t=>{
+ const {w,q,d}=await app(t,{projetos:[{id:'p1',nome:'TCC'}],tarefas:[
+  record('t1','Revisar introdução',{projeto:'p1'}),
+  record('t2','Revisar referências',{projeto:'p1',notas:'[depende:t1]'}),
+  record('t3','Revisar outro assunto',{projeto:'fora'})
+ ]});
+ w.eval(readFileSync('sc-contexto.js','utf8'));
+ w.irPara('organizar');w.SC126.projectDetail('p1','tarefas');
+ assert.match(q('#modal-corpo').textContent,/Libera: Revisar referências/);
+ assert.match(w.SCContexto.capture('Passa a revisão para sexta'),/Confira/);
+ assert.match(q('#modal-titulo').textContent,/Qual tarefa/);
+ assert.doesNotMatch(q('#modal-corpo').textContent,/outro assunto/);
+ assert.equal(w.lerFila().length,0);
+ [...d.querySelectorAll('#modal-corpo button')].find(b=>b.textContent==='Revisar introdução').click();
+ assert.equal(w.D.tarefas[0].data,'2026-11-27');
+ assert.match(w.SCContexto.syncLabel('t1'),/aguardando Google/);
+});
+
+test('projeção considera valores pendentes por dia e histórico registra pausa e sessão curta',async t=>{
+ const {w,q}=await app(t,{config:{sc148_auto:'Não',sc147_account:'{"initial":60000,"date":"2026-11-20"}'},
+  financas:[{id:'f1',tipo:'despesa',descricao:'Conta',status:'pendente',data:'2026-11-21',valor_centavos:'36000'},
+   {id:'f2',tipo:'receita',descricao:'Entrada',status:'pendente',data:'2026-11-23',valor_centavos:'50000'}],
+  habitos:[{id:'h1',nome:'Leitura',ativo:'Sim',dias:'5'}]});
+ w.eval(readFileSync('sc-contexto.js','utf8'));
+ w.SCContexto.financeDetail();
+ assert.match(q('#modal-corpo').textContent,/240,00/);
+ assert.match(q('#modal-corpo').textContent,/Conta/);
+ w.SCContexto.habitSet('h1','pausa');
+ assert.match(q('#modal-corpo').textContent,/Pausa/);
+ assert.equal(w.habitoFeito('h1','2026-11-20'),false);
+ w.SCContexto.habitSet('h1','curta');
+ assert.match(q('#modal-corpo').textContent,/Curta/);
+ w.marcarHabito('h1','2026-11-20');
+ assert.match(w.SCContexto.habit('h1'),/Completa/);
+});
+
+test('meta usa janelas confirmadas, e erro de estudo seleciona questão alternativa com fonte',async t=>{
+ const {w,d,q}=await app(t,{metas:[{id:'m1',titulo:'Estudar Recursos',prazo:'2026-11-22',status:'ativa'}],
+  notas:[{id:'n1',titulo:'Preparo',conteudo:'Notas de estudo'}],
+  tarefas:[record('t1','Estudar preparo',{meta_id:'m1',data:'2026-11-20',duracao:'20'})]});
+ w.eval(readFileSync('sc-contexto.js','utf8'));
+ w.eval(readFileSync('sc-automacoes.js','utf8'));
+ assert.match(w.SCContexto.next(),/Estudar preparo/);
+ w.SC126.detail('metas','m1');
+ assert.match(q('#modal-corpo').textContent,/Rever plano/);
+ await w.SCContexto.goalPlan('m1');
+ assert.match(q('#modal-corpo').textContent,/janela\(s\) compatível/);
+ w.SCAutomacoes.newReview('n1','Conferir distinção na fonte');
+ q('#sc-auto-question').value='Qual a providência?';
+ q('#sc-auto-variant').value='E se o valor for insuficiente?';
+ q('#sc-auto-source').value='Apostila de Recursos, p. 12';
+ w.SCAutomacoes.saveReview('n1');
+ const item=JSON.parse(w.D.config.sc_auto_revisoes)[0];
+ w.SCAutomacoes.grade(item.id,'no');
+ w.SCAutomacoes.study(item.id);
+ assert.match(q('#modal-corpo').textContent,/E se o valor for insuficiente/);
+ assert.match(q('#modal-corpo').textContent,/Apostila de Recursos, p\. 12/);
+ assert.ok([...d.querySelectorAll('#modal-corpo button')].some(b=>b.textContent==='Abrir nota de origem'));
+});

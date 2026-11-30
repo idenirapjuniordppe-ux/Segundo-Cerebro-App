@@ -69,9 +69,10 @@ function actions(t){
 function unblock(id){
  const t=task(id);if(!delayed(t))return;
  abrirModal(h(t.titulo),section('Adiada '+t.adiamentos+' vezes',
-  '<div class="sc-auto-actions">'+(blocked(t)?'':btn('Começar com 10 min','focus',[id],true))+btn('Dividir em etapas','split',[id])+btn('Marcar como aguardando','waiting',[id])+'</div>'),
+  '<div class="sc-auto-actions">'+(blocked(t)?'':btn('Começar com 10 min','focus',[id],true))+btn('Dividir em etapas','split',[id])+btn('Marcar como aguardando','waiting',[id])+(window.SCContexto?btn('Reprogramar','reschedule',[id]):'')+'</div>'),
   close+btn('Dispensar','dismiss',[id]));
 }
+function reschedule(id){window.SCContexto?.reschedule(id);}
 function dismiss(id){
  const t=task(id);if(delayed(t)&&replace('dispensas',{id,count:t.adiamentos}))fecharModal();
 }
@@ -139,14 +140,15 @@ async function copy(){
 function newReview(noteId,excerpt){
  if(!obter('notas',noteId).id)return;
  abrirModal('Revisão de estudo','<label for="sc-auto-question">Pergunta</label>'+inp('sc-auto-question','','text','maxlength="180" placeholder="O que este trecho explica?"')+
-  '<label for="sc-auto-answer">Resposta</label><textarea id="sc-auto-answer" class="input" rows="4" maxlength="1000">'+h(excerpt)+'</textarea>'+line('Primeira revisão amanhã.'),
+  '<label for="sc-auto-answer">Resposta</label><textarea id="sc-auto-answer" class="input" rows="4" maxlength="1000">'+h(excerpt)+'</textarea><label for="sc-auto-variant">Questão alternativa para revisar um erro</label>'+inp('sc-auto-variant','','text','maxlength="240"')+
+  '<label for="sc-auto-source">Referência (apostila e página)</label>'+inp('sc-auto-source','','text','maxlength="180"')+line('Primeira revisão amanhã.'),
   close+btn('Salvar revisão','saveReview',[noteId],true));
 }
 function saveReview(note){
  const question=val('sc-auto-question').trim(),answer=val('sc-auto-answer').trim(),all=data('revisoes');
  if(!obter('notas',note).id||!question||!answer||question.length>180||answer.length>1000){toast('Preencha a pergunta e a resposta.',true);return;}
  if(all.some(x=>x.note===note&&x.question===question&&x.answer===answer)){toast('Esta revisão já existe.');return;}
- const item={id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),note,question,answer,days:1,day:somaDias(hojeISO(),1)};
+ const item={id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,8),note,question,answer,variant:val('sc-auto-variant').trim().slice(0,240),source:val('sc-auto-source').trim().slice(0,180),errors:0,days:1,day:somaDias(hojeISO(),1)};
  if(save('revisoes',all.concat(item))){fecharModal();toast('Revisão sugerida para amanhã.');}
 }
 function reviewList(note=''){
@@ -156,8 +158,8 @@ function reviewList(note=''){
 function study(id,reveal=''){
  const item=byId('revisoes',id);if(!item)return;
  const controls=reveal?btn('Acertei','grade',[id,'yes'],true)+btn('Errei','grade',[id,'no']):btn('Mostrar resposta','study',[id,'show'],true);
- abrirModal('Revisão de estudo',section(item.question,reveal?'<p style="white-space:pre-wrap">'+h(item.answer)+'</p>':'')+
-  (obter('notas',item.note).id?btn('Abrir nota de origem','note',[item.note]):''),close+controls);
+ abrirModal('Revisão de estudo',section(item.missed&&item.variant?item.variant:item.question,reveal?'<p style="white-space:pre-wrap">'+h(item.answer)+'</p>':'')+
+  (item.source?line(item.source):'')+(obter('notas',item.note).id?btn('Abrir nota de origem','note',[item.note]):''),close+controls);
 }
 function note(id){fecharModal();SC138Notes.open(id);}
 function grade(id,answer){
@@ -165,7 +167,7 @@ function grade(id,answer){
  if(!item||!['yes','no'].includes(answer))return;
  const days=answer==='yes'?Math.min(60,Math.max(3,Number(item.days)*2)):1;
  const next=somaDias(hojeISO(),days);
- if(replace('revisoes',{...item,days,day:next})){
+ if(replace('revisoes',{...item,days,day:next,missed:answer==='no',errors:(Number(item.errors)||0)+(answer==='no'?1:0)})){
   abrirModal('Revisão de estudo',line('Próxima revisão sugerida: '+dataBonita(next)+' · em '+days+(days===1?' dia.':' dias.')),close);
  }
 }
@@ -198,6 +200,6 @@ html.sc190-premium.sc126 body.modo-foco #v-hoje.sc148-active>#hoje-foco{display:
 html.sc190-premium.sc126 body.modo-foco #v-hoje.sc148-active>#sc190-dashboard{display:none!important}
 `;
 document.head.append(css);
-window.SCAutomacoes={home,plan,reviewPlan,applyPlan,actions,unblock,dismiss,focus,split,saveSteps,waiting,saveWaiting,receive,message,copy,newReview,saveReview,reviewList,study,grade,note,noteActions,returns};
+window.SCAutomacoes={home,plan,reviewPlan,applyPlan,actions,unblock,reschedule,dismiss,focus,split,saveSteps,waiting,saveWaiting,receive,message,copy,newReview,saveReview,reviewList,study,grade,note,noteActions,returns};
 window.addEventListener('sc166:conta-limpa',()=>{draft=null;loading=null;});
 })();

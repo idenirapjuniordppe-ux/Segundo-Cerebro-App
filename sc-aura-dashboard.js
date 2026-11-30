@@ -134,10 +134,11 @@ function metrics(m){
 function taskRow(t){
   const done=lifecycle(t)==='done';
   const tagged=priority(t);
+  const sync=window.SCContexto?.syncLabel(t.id)||'';
   return '<div class="sc190-task '+(done?'sc190-task-done':'')+'" data-sc133-task="'+esc(t.id)+'">'+
     '<button type="button" class="sc190-taskcheck" data-sc126-check="'+esc(t.id)+'" aria-label="'+(done?'Reabrir ':'Concluir ')+esc(name(t))+'" aria-pressed="'+done+'">'+(done?'✓':'')+'</button>'+
     '<button type="button" class="sc190-taskname" data-sc126-open="tarefas" data-id="'+esc(t.id)+'"><strong>'+esc(name(t))+'</strong>'+
-    (t.area||!t.data?'<small>'+esc([t.area,!t.data?'Sem data':''].filter(Boolean).join(' · '))+'</small>':'')+'</button>'+
+    (t.area||!t.data||sync?'<small>'+esc([t.area,!t.data?'Sem data':'',sync].filter(Boolean).join(' · '))+'</small>':'')+'</button>'+
     (tagged?'<span class="sc190-tag">Prioridade</span>':'')+
     (t.hora?'<span class="sc190-tasktime">'+esc(hour(t.hora))+'</span>':'')+
     '<button type="button" class="sc190-rowarrow" data-sc126-open="tarefas" data-id="'+esc(t.id)+'" aria-label="Detalhes">›</button></div>';
@@ -190,7 +191,7 @@ function projectsPanel(m){
     }).join('')+'</div>':'<div class="sc190-empty">Nenhum projeto em andamento.</div>')+'</section>';
 }
 function markup(m){
-  return hero(m)+'<div class="sc190-toolbar">'+header(m)+'</div>'+(m.d===currentDay()?(window.SCAutomacoes?.home()||''):'')+
+  return hero(m)+'<div class="sc190-toolbar">'+header(m)+'</div>'+(m.d===currentDay()?(window.SCContexto?.next()||'')+(window.SCAutomacoes?.home()||''):'')+
     '<div class="sc190-layout"><div class="sc190-left">'+taskPanel(m)+projectsPanel(m)+'</div>'+
     '<div class="sc190-right">'+agendaPanel(m)+habitsPanel(m)+goalsPanel(m)+'</div></div>'+metrics(m);
 }

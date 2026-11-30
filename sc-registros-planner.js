@@ -60,9 +60,9 @@ function noteAction(id){
 }
 function list(id,filter='pending'){
  const n=note(id);if(!n.id)return;
- const visible=rows(id).filter(row=>filter==='all'||(filter==='today'?
-  row.events.some(e=>e.kind==='atendido'&&localDay(e.at)===hojeISO()):['pendente','aguardando'].includes(state(row))));
- const tabs=[['pending','Pendentes'],['today','Atendidos hoje'],['all','Histórico']].map(([key,label])=>
+ const visible=rows(id).filter(row=>filter==='all'||(filter==='waiting'?state(row)==='aguardando':filter==='done'?['marcado','atendido','retorno'].includes(state(row)):filter==='today'?
+  row.events.some(e=>e.kind==='atendido'&&localDay(e.at)===hojeISO()):state(row)==='pendente'));
+ const tabs=[['pending','Pendentes'],['waiting','Aguardando'],['done','Concluídos'],['today','Atendidos hoje'],['all','Histórico']].map(([key,label])=>
   filter===key?'<strong>'+label+'</strong>':button(label,'list',id,key)).join('');
  abrirModal('Registros da lista','<p class="subt">'+h(n.titulo)+'</p><div class="sc-reg-tools">'+tabs+'</div>'+
   (visible.map(row=>'<details class="sc-reg-card"><summary>'+h(row.title)+' <small>'+h(labels[state(row)])+'</small></summary>'+
@@ -82,23 +82,31 @@ function save(id,item,filter){
  const when=val('sc-reg-at'),at=when?new Date(when).getTime():Date.now();
  if(!Number.isFinite(at)||at>Date.now()){toast('Informe uma data e hora válidas, até o momento atual.',true);return;}
  const event={note:String(id),item,title:row.title,kind,text:plain(val('sc-reg-text')).slice(0,500),at};
- if(salvarConfig({[prefix+uid()]:JSON.stringify(event)}))list(id,kind==='atendido'?'today':filter);
+ if(salvarConfig({[prefix+uid()]:JSON.stringify(event)}))list(id,kind==='atendido'?'today':kind==='aguardando'?'waiting':kind==='retorno'?'done':filter);
 }
 
 const stop=new Set('a o os as de da das do dos e em no na nos nas um uma com ficou foi que qual quais como onde quando eu sobre voce anotado anotei diferenca entre'.split(' '));
 function search(query){
  const q=normalized(query);
  const tokens=q.split(/\W+/).filter(x=>x.length>2&&!stop.has(x));
- const day=/\bontem\b/.test(q)?somaDias(hojeISO(),-1):/\bhoje\b/.test(q)?hojeISO():'';
+ const today=hojeISO(),week=['domingo','segunda','terca','quarta','quinta','sexta','sabado'];
+ const named=week.findIndex(x=>new RegExp('\\b'+x+'\\b').test(q));
+ const day=/\bontem\b/.test(q)?somaDias(today,-1):/\bhoje\b/.test(q)?today:
+  named>=0?somaDias(today,-((deISO(today).getDay()-named+7)%7)): '';
  const pending=/\b(pendente|pendentes|retorno|retornos)\b/.test(q);
  const attendance=/\batendimentos?\b/.test(q);
- if(pending&&attendance){
-  return D.notas.flatMap(n=>rows(n.id).filter(row=>['pendente','aguardando'].includes(state(row))&&
-   (state(row)==='aguardando'||normalized(n.titulo).includes('atendimento'))&&
+ if(pending&&(attendance||day)){
+  const records=D.notas.flatMap(n=>rows(n.id).filter(row=>['pendente','aguardando'].includes(state(row))&&
+   (!attendance||state(row)==='aguardando'||normalized(n.titulo).includes('atendimento'))&&
    (!day||row.events.some(e=>localDay(e.at)===day))).map(row=>{
     const e=row.events.filter(x=>x.kind==='aguardando').at(-1)||row.events.at(-1);
     return {id:n.id,title:n.titulo,excerpt:e?.text||row.title,at:e?.at||0,item:row.item,score:10};
-   })).slice(0,8);
+   }));
+  const tasks=attendance?[]:D.tarefas.filter(t=>sc155Lifecycle(t)==='open'&&(!day||t.data===day)).map(t=>{
+   const p=obter('projetos',t.projeto);
+   return {id:t.id,title:t.titulo,excerpt:[t.data&&dataBonita(t.data),p.nome,String(t.notas||'').split('\n').find(x=>x.trim()&&!/^\[/.test(x))].filter(Boolean).join(' · ')||'Tarefa em aberto',table:'tarefas'};
+  });
+  return records.concat(tasks).slice(0,8);
  }
  if(!tokens.length)return [];
  return D.notas.flatMap(n=>{
@@ -112,15 +120,16 @@ function search(query){
  }).sort((a,b)=>b.score-a.score).slice(0,8);
 }
 function sources(query){
- if(sc119Filtro&&sc119Filtro!=='Nota')return '';
- const results=search(query);
+ if(sc119Filtro&&!['Nota','Tarefa'].includes(sc119Filtro))return '';
+ const results=search(query).filter(x=>!sc119Filtro||(x.table?'Tarefa':'Nota')===sc119Filtro);
  if(!results.length)return '';
- return '<section class="sc-reg-card"><strong>Trechos nas suas notas</strong>'+results.map(x=>
+ return '<section class="sc-reg-card"><strong>Resultados com fonte</strong>'+results.map(x=>
   '<blockquote>'+h(x.excerpt.slice(0,360))+'</blockquote><p class="subt">'+h(x.title)+(x.at?' · '+h(dateText(x.at)):'')+'</p>'+
-  button(x.item?'Abrir registro':'Abrir trecho na nota','source',String(x.id),x.item||'',x.excerpt.slice(0,360))).join('<hr>')+'</section>';
+  button(x.table?'Abrir tarefa':x.item?'Abrir registro':'Abrir trecho na nota','source',String(x.id),x.item||'',x.excerpt.slice(0,360),x.table||'')).join('<hr>')+'</section>';
 }
-function source(id,item,excerpt){
+function source(id,item,excerpt,table){
  fecharModal();
+ if(table==='tarefas'){SC126.detail(table,id);return;}
  SC138Notes.open(id);
  if(el('np-document')?.querySelector('.np-reader')?.dataset.sc138Note!==id)return;
  if(item){
@@ -185,10 +194,11 @@ async function planner(id,day){
  if(generation!==sc166Geracao||loading!==el('sc-reg-planner-status')||el('modal').classList.contains('hidden'))return;
  const current=task(id),currentEstimate=estimate(current);
  if(!currentEstimate){loading.textContent='A tarefa ou o histórico foi alterado.';return;}
- const slots=options(current,day,currentEstimate);
+ const slots=options(current,day,currentEstimate),deadline=SC170.deadline(current);
  abrirModal('Tempo real','<p><strong>'+h(current.titulo)+'</strong></p><p>Previsto: '+h(current.duracao||'—')+
   ' min · Mediana: '+currentEstimate.median+' min em '+currentEstimate.count+' registros</p>'+
-  (slots.map(g=>'<p>'+button(hhmm(g.start)+' · '+(g.partial?'Sessão curta de ':'Reservar ')+g.minutes+' min',
+  (deadline?'<p>Prazo: '+h(dataBonita(deadline))+(day>deadline?' · O dia escolhido ultrapassa o prazo.':'')+'</p>':'')+
+  (slots.map(g=>'<p>'+button(hhmm(g.start)+' · '+(g.partial?'Sessão curta de ':'Reservar ')+g.minutes+' min'+(deadline?' · antes do prazo ou no dia':''),
     'reserve',id,day,g.start,g.minutes,String(g.partial))+'</p>').join('')||'<p>Sem janela confirmada para esta tarefa.</p>'),close);
 }
 function reserve(id,day,start,minutes,partial){
@@ -206,5 +216,5 @@ function reserve(id,day,start,minutes,partial){
 const style=document.createElement('style');
 style.textContent='.sc-reg-tools{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center;margin:.7rem 0}.sc-reg-card{border:1px solid var(--sc128-border);border-radius:12px;padding:.75rem;margin:.55rem 0;overflow-wrap:anywhere}.sc-reg-card small{margin-inline-start:.6rem}.sc-reg-card blockquote{padding:.5rem;margin:.5rem 0;border-inline-start:3px solid var(--sc11-accent)}.sc-reg-source{outline:2px solid var(--sc11-accent);scroll-margin-top:110px}';
 document.head.append(style);
-window.SCRegistros={noteAction,list,form,save,sources,source,recordSession,plannerAction,agendaAction,agenda,planner,reserve};
+window.SCRegistros={estimate,noteAction,list,form,save,sources,source,recordSession,plannerAction,agendaAction,agenda,planner,reserve};
 })();
