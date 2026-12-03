@@ -39,16 +39,18 @@ function setup(){
   return {dom,w};
 }
 test('HTML inclui arquivos de estrutura real e service worker os instala offline',()=>{
-  assert.match(html,/sc-aura-dashboard\.css\?v=2026-12-03e/);
-  assert.match(html,/sc-aura-dashboard\.js\?v=2026-12-03e/);
+  assert.match(html,/sc-aura-dashboard\.css\?v=2026-12-03f/);
+  assert.match(html,/sc-aura-dashboard\.js\?v=2026-12-03f/);
   assert.match(sw,/premium-dashboard-fiel-20261122b/);
-  assert.match(sw,/sc-aura-dashboard\.css\?v=2026-12-03e/);
-  assert.match(sw,/sc-aura-dashboard\.js\?v=2026-12-03e/);
+  assert.match(sw,/sc-aura-dashboard\.css\?v=2026-12-03f/);
+  assert.match(sw,/sc-aura-dashboard\.js\?v=2026-12-03f/);
   assert.match(sw,/const VERSION='2026-11-20d';/);
 });
 test('Código e CSS são legíveis e não alteram dados automaticamente',()=>{
   new vm.Script(code);
-  assert.doesNotMatch(code,/google\.script\.run|fetch\(|DriveApp|localStorage\.setItem/);
+  assert.doesNotMatch(code,/google\.script\.run|fetch\(|DriveApp/);
+  assert.equal((code.match(/localStorage\.setItem\(/g)||[]).length,1);
+  assert.match(code,/localStorage\.setItem\(viewKey,value\)/);
   assert.match(css,/#sc190-dashboard/);
   assert.match(css,/\.sc190-layout/);
   assert.match(css,/\.sc190-metrics/);
@@ -215,4 +217,50 @@ test('Hoje inclui tarefas sem data e permite expandir a lista resumida',t=>{
   assert.equal(creation.data,'2026-11-22');
   doc.querySelector('[data-sc190="tasks"]').click();
   assert.equal(opened,true);
+});
+
+test('Caderno, relógio e Essencial usam a mesma agenda; alternar só grava a preferência',t=>{
+  const {dom,w}=setup();t.after(()=>dom.window.close());
+  const q=s=>w.document.querySelector(s);
+  const Base=w.Date;
+  w.Date=class extends Base{constructor(...a){super(...(a.length?a:[2026,10,21,10,5]))}};
+  w.itensDoDia=()=>[
+    {tipo:'evento',id:'a',titulo:'Primeiro',inicio:'09:00',fim:'09:40'},
+    {tipo:'evento',id:'b',titulo:'Próximo',inicio:'10:30',fim:'11:15'},
+    {tipo:'evento',id:'c',titulo:'Depois',inicio:'11:30',fim:'12:00'}];
+  w.SC190Dashboard.render();
+  assert.equal(q('#sc190-dashboard').dataset.format,'caderno');
+  assert.equal(q('.sc193-now time').textContent,'10:05');
+  const before=JSON.stringify(w.D);
+  const choose=v=>{const select=q('#sc193-view');select.value=v;select.dispatchEvent(new w.Event('change',{bubbles:true}));};
+  choose('relogio');
+  assert.equal(q('.sc193-gap').textContent,'25 min livres na agenda');
+  assert.equal(w.document.querySelectorAll('.sc193-slot').length,3);
+  assert.equal(q('.sc193-slot.sc191-next').dataset.id,'b');
+  q('[data-sc190="clock-next"]').click();
+  assert.match(q('.sc193-range').textContent,/12:00 a 15:00/);
+  assert(!q('.sc193-now'));
+  choose('essencial');
+  assert.equal(w.document.querySelectorAll('#sc190-dashboard .sc190-event').length,1);
+  assert.match(q('.sc190-priorities').textContent,/Estudar recursos/);
+  assert.match(q('.sc193-ess-habit').textContent,/Leitura/);
+  assert.equal(w.localStorage.getItem('sc193_hoje_formato'),'essencial');
+  q('[data-sc190="full-day"]').click();
+  assert.equal(q('#sc190-dashboard').dataset.format,'caderno');
+  assert.equal(JSON.stringify(w.D),before,'somente leitura dos registros');
+});
+test('Relógio não inventa janela livre e não sobrepõe blocos quando a agenda está densa',t=>{
+  const {dom,w}=setup();t.after(()=>dom.window.close());
+  const q=s=>w.document.querySelector(s),Base=w.Date;
+  w.Date=class extends Base{constructor(...a){super(...(a.length?a:[2026,10,21,10,5]))}};
+  const e=(id,inicio,fim)=>({tipo:'evento',id,titulo:'Compromisso '+id,inicio,fim});
+  w.itensDoDia=()=>[e('a','09:00',''),e('b','10:30','11:15')];
+  const pick=q('#sc193-view');pick.value='relogio';pick.dispatchEvent(new w.Event('change',{bubbles:true}));
+  assert(!q('.sc193-gap'),'um item sem duração não comprova que o intervalo está livre');
+  w.itensDoDia=()=>[e('a','09:00','11:30'),e('b','10:30','11:15'),e('c','10:40','11:55')];
+  w.SC190Dashboard.render();
+  assert(!q('.sc193-clock'));
+  assert(q('.sc193-clock-note'));
+  assert.equal(w.document.querySelectorAll('.sc190-event').length,3);
+  assert(!q('.sc193-gap'));
 });

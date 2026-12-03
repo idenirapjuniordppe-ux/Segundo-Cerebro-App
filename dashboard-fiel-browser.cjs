@@ -105,11 +105,64 @@ async function agendaTouch(browser,artifact){
   console.log('PASS: swipes reais de toque na Agenda do dia: compromisso, desfazer, rotina movida, tarefa, toques e gestos sem conclusão.');
  }finally{await ctx.close();}
 }
+async function editorialModes(browser,artifact){
+ const {page,ctx}=await open(browser,390,900,'editorial',true);
+ try{
+  // Horários de teste no mesmo dia; o relógio está congelado às 09h.
+  await page.evaluate(()=>{
+   D.eventos.push({id:'earlier',titulo:'Revisar planejamento',data:'2026-11-21',inicio:'08:00',fim:'08:45'});
+   D.eventos.push({id:'between',titulo:'Separar material',data:'2026-11-21',inicio:'09:25',fim:'10:05'});
+   D.tarefas.find(t=>t.id==='t1').top3='2026-11-21';
+   renderTudo();
+  });
+  const picker=page.getByRole('combobox',{name:'Formato de Hoje'});
+  const dash=page.locator('#sc190-dashboard');
+  assert.equal(await picker.inputValue(),'caderno');
+  assert.equal(await dash.locator('.sc193-now time').textContent(),'09:00');
+  await page.screenshot({path:path.join(artifact,'01-caderno-editorial-app.png'),animations:'disabled'});
+  await picker.selectOption('relogio');
+  assert.equal(await dash.locator('.sc193-gap').textContent(),'25 min livres na agenda');
+  assert.equal(await dash.locator('.sc193-slot').count(),2);
+  const rects=await dash.locator('.sc193-slot').evaluateAll(xs=>xs.map(x=>({rect:x.getBoundingClientRect().toJSON(),left:getComputedStyle(x).left})));
+  assert(rects.every(r=>r.rect.width>200&&r.rect.right<390&&r.left!=='auto'));
+  assert(rects[0].rect.bottom<rects[1].rect.top);
+  await picker.evaluate(n=>n.blur());
+  await page.screenshot({path:path.join(artifact,'02-agenda-relogio-app.png'),animations:'disabled'});
+  await page.getByRole('button',{name:'Faixa seguinte'}).click();
+  assert.match(await dash.locator('.sc193-range').innerText(),/12:00 a 15:00/);
+  await page.getByRole('button',{name:'Faixa anterior'}).click();
+  await dash.getByRole('button',{name:/Separar material/}).tap();
+  await page.locator('#modal [data-sc152-complete="between"]').waitFor();
+  await page.keyboard.press('Escape');
+  await picker.selectOption('essencial');
+  assert.equal(await dash.locator('.sc190-event').count(),1);
+  assert.match(await dash.locator('.sc190-priorities').innerText(),/Revisar introdução do TCC/);
+  await dash.getByRole('combobox',{name:'Escolher hábito'}).selectOption('h2');
+  await dash.getByRole('combobox',{name:'Escolher hábito'}).evaluate(n=>n.blur());
+  await page.screenshot({path:path.join(artifact,'03-modo-essencial-app.png'),animations:'disabled'});
+  await dash.locator('[data-habit-day="2026-11-21"]').click();
+  await page.getByRole('button',{name:'Não realizado',exact:true}).click();
+  assert.equal(await page.evaluate(()=>SC120.habitOccurrence('h2','2026-11-21')),'nao_realizado');
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.locator('#carregando').waitFor({state:'hidden'});
+  assert.equal(await picker.inputValue(),'essencial','formato persiste ao reabrir');
+  await dash.getByRole('button',{name:/Ver dia completo/}).click();
+  assert.equal(await picker.inputValue(),'caderno');
+  assert(await dash.getByRole('heading',{name:'Agenda do dia'}).isVisible());
+  await page.setViewportSize({width:320,height:800});
+  await picker.selectOption('relogio');
+  assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=321);
+  await picker.selectOption('essencial');
+  assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=321);
+  console.log('Caderno, relógio e Essencial verificados no navegador com toque, registro de hábito e reabertura.');
+ }finally{await ctx.close();}
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const artifact=path.join(root,'artefacts');fs.mkdirSync(artifact,{recursive:true});
  try{
   await agendaTouch(browser,artifact);
+  await editorialModes(browser,artifact);
   let n=0;
   for(const theme of ['minimal','glass','editorial','neural','executive']){
    for(const width of [320,390,768,1000,1440]){
