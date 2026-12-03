@@ -474,7 +474,7 @@ function switchKind(i){
  const o=values(c.a);
  if(c.kind==='tarefa'&&c.due){toast('Mantenha a tarefa para preservar o prazo final.',true);return;}
  c.kind=c.kind==='tarefa'?'evento':'tarefa';
- c.a=action(c.kind==='evento'?'eventos':'tarefas',{titulo:c.title,area:o.area,data:c.day},c.a.ref);
+ c.a=action(c.kind==='evento'?'eventos':'tarefas',{titulo:c.title,area:o.area,data:c.day,local:o.local??c.local,lembrete:o.lembrete},c.a.ref);
  updateTimes(c,c.start,effective(c));c.learn=true;persist();render();
 }
 function remove(i){if(!access(i))return;draft.cards.splice(Number(i),1);if(draft.cards.length){persist();render();}else{discard();fecharModal();}}

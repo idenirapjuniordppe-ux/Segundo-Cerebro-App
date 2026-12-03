@@ -10,6 +10,7 @@ async function app(t,data={}){
   if(name==='withSuccessHandler')return fn=>bridge(fn,fail);
   if(name==='withFailureHandler')return fn=>bridge(ok,fn);
   if(name==='eventosGoogle')return (a,b)=>calls.push({a,b,ok,fail});
+  if(name==='trajeto'&&data.testTravelMinutes)return ()=>ok({minutos:data.testTravelMinutes});
   return ()=>{};
  }});
  const dom=new JSDOM(html,{url:'https://example.test/app/',runScripts:'dangerously',pretendToBeVisual:true,virtualConsole:vc,beforeParse(w){
@@ -448,4 +449,38 @@ test('sobreposição explícita mantém dois compromissos e repetir a captura n�
  w.SCCapturaAgenda.allow('0');await w.SCCapturaAgenda.save('');
  assert.equal(w.D.eventos.length,2);
  assert.equal(w.lerFila().length,1);
+});
+
+
+for(const [kind, button, table, clock] of [
+ ['tarefa','Registrar como compromisso','eventos','inicio'],
+ ['evento','Registrar como tarefa','tarefas','hora']
+])test('troca de '+kind+' preserva horário, local, lembrete e conflito de trajeto',async t=>{
+ const {w,d,q,online}=await app(t,{testTravelMinutes:35,config:{sc148_prefs:'{"duration":30,"buffer":5}',sc_captura_preferencias:JSON.stringify({treino:kind})},
+  eventos:[{id:'e1',titulo:'Compromisso em Recife',data:'2026-11-21',inicio:'13:10',fim:'13:50',local:'Recife'}]});
+ // Simula um lembrete já preenchido no rascunho proveniente da captura.
+ const parse=w.vozLocal;
+ w.vozLocal=(...args)=>{const card=parse(...args);if(card.item.local==='Olinda')card.item.lembrete='15';return card;};
+ w.eval(readFileSync('sc-captura-agenda.js','utf8'));
+ const clickLabel=(label)=>{const btn=[...d.querySelectorAll('#modal button')].find(b=>b.textContent.trim()===label);assert.ok(btn,label);btn.click();};
+ const message='Treino amanhã às 14h em Olinda';
+ online(true);
+ assert(w.SCCapturaAgenda.local(message,''));
+ await new Promise(r=>setTimeout(r,0));
+ assert.match(q('#modal-corpo').textContent,/trajeto de 35 min/);
+ clickLabel(button);
+ assert.match(q('#modal-corpo').textContent,/trajeto de 35 min/);
+ const draft=JSON.parse(w.localStorage.getItem('sc_captura_agenda:'+w.sc166Escopo));
+ const fields=Object.fromEntries(draft.cards[0].a.campos.map(f=>[f.campo,f.valor]));
+ assert.equal(fields[clock],'14:00');
+ assert.equal(fields.local,'Olinda');
+ assert.equal(fields.lembrete,'15');
+ const saved=()=>w.D[table].find(x=>x.titulo==='Treino');
+ assert.equal(saved(),undefined);
+ clickLabel('Manter sobreposição');
+ clickLabel('Salvar captura');
+ await new Promise(r=>setTimeout(r,0));
+ assert.equal(saved()?.local,'Olinda');
+ assert.equal(saved()?.lembrete,'15');
+ assert.equal(saved()?.[clock],'14:00');
 });
