@@ -150,7 +150,9 @@ function agendaPanel(m){
     (visible.length?'<div class="sc190-timeline">'+visible.map(e=>{
       const type=e.tipo||'evento',id=String(e.id||''),active=selected?.id===id&&selected.type===type;
       const subtitle=[hour(e.fim)?'até '+hour(e.fim):'',e.local||''].filter(Boolean).join(' · ');
-      return '<div class="sc190-event'+(e===next?' sc191-next':'')+'"'+(type==='tarefa'?' data-sc133-task="'+esc(id)+'"':'')+'>'+
+      const swipe=type==='tarefa'?' data-sc133-task="'+esc(id)+'"':
+        (id&&['evento','rotina'].includes(type)?' data-sc190-swipe="'+esc(type)+'" data-id="'+esc(id)+'" data-dia="'+esc(m.d)+'"':'');
+      return '<div class="sc190-event'+(e===next?' sc191-next':'')+'"'+swipe+'>'+
         '<time class="sc190-eventtime">'+esc(hour(e.inicio)||'—')+'</time><span class="sc190-dot" aria-hidden="true"></span>'+
         '<button type="button" class="sc190-eventtitle" data-sc190="event" data-type="'+esc(type)+'" data-id="'+esc(id)+'"'+(active?' aria-current="true"':'')+'><strong>'+esc(name(e))+'</strong>'+(subtitle?'<small>'+esc(subtitle)+'</small>':'')+'</button>'+
         (e===next?'<span class="sc191-status">Próximo</span>':'')+'</div>';
@@ -419,5 +421,5 @@ function bind(){
 }
 function asideFilter(k){return document.querySelector('#sc183-sidebar [data-sc126-organize="'+k+'"]');}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
-window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-03d'};
+window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-03e'};
 })();

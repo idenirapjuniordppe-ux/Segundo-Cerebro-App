@@ -7958,7 +7958,7 @@ document.addEventListener('touchstart', function(e){
   if(e.touches.length !== 1 || !navMovelVisivel() || !el('modal').classList.contains('hidden') || foco.rodando) return;
   var t = e.touches[0], a = e.target;
   if(t.clientX < 20 || t.clientX > window.innerWidth - 20) return;
-  if(a.closest('.linha-swipe, .ag-sw, .sc68-home-item, .sc100-task, #sc117-fab, input, textarea, select, [contenteditable="true"], .bloco, [data-drag], .fantasma-dnd, pre') || rolaNaHorizontal(a)) return;   // [data-drag]: bandeja, quadro e calendário (segurar e arrastar)
+  if(a.closest('.linha-swipe, .ag-sw, .sc68-home-item, .sc100-task, #sc190-dashboard [data-sc190-swipe], #sc190-dashboard [data-sc133-task], #sc117-fab, input, textarea, select, [contenteditable="true"], .bloco, [data-drag], .fantasma-dnd, pre') || rolaNaHorizontal(a)) return;   // [data-drag]: bandeja, quadro e calendário (segurar e arrastar)
   abaSw = { x:t.clientX, y:t.clientY, t:Date.now() };
 }, { passive:true });
 document.addEventListener('touchmove', function(e){
@@ -13059,7 +13059,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-12-03d";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-03e";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -15014,7 +15014,7 @@ html:is([data-sc-theme="neural"],[data-sc-theme="executive"],.dark) #toasts .sc1
 </style>
 <script id="sc152-planner-completion">
 (function(){'use strict';let gesture=null,blocked=null;
-function blockOf(target){return target?.closest?.('.sc150-block[data-sc148="event"],.sc150-block[data-sc148="edit"]');}
+function blockOf(target){return target?.closest?.('.sc150-block[data-sc148="event"],.sc150-block[data-sc148="edit"],#sc190-dashboard [data-sc190-swipe]');}
 function reset(){const g=gesture;gesture=null;if(!g)return;g.row.style.transform='';g.row.classList.remove('sc152-dragging');delete g.row.dataset.swipeHint;try{if(g.row.hasPointerCapture?.(g.pointer))g.row.releasePointerCapture(g.pointer);}catch(_){}}
 function complete(id,wanted=true){
  const event=obter('eventos',id);
@@ -15046,11 +15046,15 @@ function complete(id,wanted=true){
  }
  return true;
 }
-function down(e){if(e.isPrimary===false){reset();return;}if(e.button!==0)return;const row=blockOf(e.target);if(!row||row.classList.contains('sc153-cancel'))return;reset();gesture={row,pointer:e.pointerId,x:e.clientX,y:e.clientY,id:row.dataset.id,kind:row.dataset.sc148,locked:false};}
-function move(e){const g=gesture;if(!g||g.pointer!==e.pointerId)return;if(!g.row.isConnected){reset();return;}const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.locked&&Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)*1.15){reset();return;}if(!g.locked&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.35){g.locked=true;try{g.row.setPointerCapture?.(g.pointer);}catch(_){}}if(!g.locked)return;if(e.cancelable)e.preventDefault();g.row.classList.add('sc152-dragging');g.row.style.transform='translateX('+Math.max(-45,Math.min(80,dx*.7))+'px)';g.row.dataset.swipeHint=dx>0?(g.row.classList.contains('sc150-done')?'Já concluído':'✓ Concluir'):'Solte para cancelar';}
-function up(e){const g=gesture;if(!g||g.pointer!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y,threshold=Math.max(70,Math.min(110,g.row.getBoundingClientRect().width*.26)),valid=g.row.isConnected&&g.locked&&dx>=threshold&&dx>Math.abs(dy)*1.35;if(g.locked)blocked={id:g.id,until:Date.now()+650};reset();if(!valid)return;e.preventDefault();e.stopPropagation();if(g.kind==='event')complete(g.id,true);else{const t=obter('tarefas',g.id);if(t.id&&t.status!=='feita')alternarTarefa(g.id,true);}}
+function down(e){if(e.isPrimary===false){reset();return;}if(e.button!==0)return;blocked=null;const row=blockOf(e.target);if(!row||row.classList.contains('sc153-cancel'))return;reset();gesture={row,pointer:e.pointerId,x:e.clientX,y:e.clientY,id:row.dataset.id,kind:row.dataset.sc190Swipe||row.dataset.sc148,locked:false};}
+function move(e){const g=gesture;if(!g||g.pointer!==e.pointerId)return;if(!g.row.isConnected){reset();return;}const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.locked&&Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)*1.15){reset();return;}if(!g.locked&&Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.35){g.locked=true;try{g.row.setPointerCapture?.(g.pointer);}catch(_){}}if(!g.locked)return;if(e.cancelable)e.preventDefault();g.row.classList.add('sc152-dragging');g.row.style.transform='translateX('+Math.max(g.row.dataset.sc190Swipe?0:-45,Math.min(80,dx*.7))+'px)';g.row.dataset.swipeHint=dx>0?(g.row.classList.contains('sc150-done')?'Já concluído':'✓ Concluir'):'Solte para cancelar';}
+function up(e){const g=gesture;if(!g||g.pointer!==e.pointerId)return;const dx=e.clientX-g.x,dy=e.clientY-g.y,threshold=Math.max(70,Math.min(110,g.row.getBoundingClientRect().width*.26)),valid=g.row.isConnected&&g.locked&&dx>=threshold&&dx>Math.abs(dy)*1.35;if(g.locked)blocked={row:g.row,until:Date.now()+650};reset();if(!valid)return;e.preventDefault();e.stopPropagation();if(g.kind==='event'||g.kind==='evento')complete(g.id,true);
+ else if(g.kind==='rotina'){
+   const occurrence=itensDoDia(g.row.dataset.dia,false).find(x=>x.tipo==='rotina'&&String(x.id)===g.id&&!x.feito);
+   if(occurrence)rotinaConcluir(occurrence.ri,occurrence.origemRotina||occurrence.dia);
+ }else{const t=obter('tarefas',g.id);if(t.id&&t.status!=='feita')alternarTarefa(g.id,true);}}
 document.addEventListener('pointerdown',down,{capture:true,passive:true});document.addEventListener('pointermove',move,{capture:true,passive:false});document.addEventListener('pointerup',up,{capture:true,passive:false});document.addEventListener('pointercancel',e=>{if(gesture?.pointer===e.pointerId)reset();},{capture:true});window.addEventListener('blur',reset);document.addEventListener('visibilitychange',()=>{if(document.hidden)reset();});
-document.addEventListener('click',e=>{const row=blockOf(e.target);if(row&&blocked&&Date.now()<blocked.until&&blocked.id===row.dataset.id&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();return;}const b=e.target.closest('[data-sc152-complete]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(complete(b.dataset.sc152Complete,b.dataset.wanted==='true'))fecharModal();},true);
+document.addEventListener('click',e=>{const row=blockOf(e.target);if(row&&blocked&&Date.now()<blocked.until&&blocked.row===row&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();return;}const b=e.target.closest('[data-sc152-complete]');if(!b)return;e.preventDefault();e.stopImmediatePropagation();if(complete(b.dataset.sc152Complete,b.dataset.wanted==='true'))fecharModal();},true);
 function init(){const old=window.abrirEvento;window.abrirEvento=function(x){const result=old.apply(this,arguments),event=obter('eventos',x),footer=document.getElementById('modal-rodape');if(event.id&&footer&&!(window.SC153&&SC153.state(event,'eventos')==='cancel')){const b=document.createElement('button');b.type='button';b.className='btn btn-p sc152-complete';b.dataset.sc152Complete=event.id;b.dataset.wanted=String(event.concluido!=='Sim');b.textContent=event.concluido==='Sim'?'Reabrir compromisso':'Concluir compromisso';footer.prepend(b);}return result;};}
 window.SC152={complete};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();})();
 </script>
@@ -15734,9 +15738,9 @@ document.addEventListener('click',function(e){
 <script src="./sc-drive-projetos.js?v=2026-11-20d"></script>
 <link rel="stylesheet" href="./sc-botoes-compactos.css?v=2026-11-21c">
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
-<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-03d">
+<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-03e">
 <script src="./sc-automacoes.js?v=2026-11-30a"></script>
-<script src="./sc-aura-dashboard.js?v=2026-12-03d"></script>
+<script src="./sc-aura-dashboard.js?v=2026-12-03e"></script>
 <script src="./sc-registros-planner.js?v=2026-11-30a"></script>
 <script src="./sc-contexto.js?v=2026-12-03d"></script>
 <script src="./sc-captura-agenda.js?v=2026-12-03c"></script>

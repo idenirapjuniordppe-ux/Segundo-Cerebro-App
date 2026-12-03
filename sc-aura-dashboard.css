@@ -1051,3 +1051,14 @@ html.sc191-aura.sc126 #modal:has(#sc192-habit-dialog) #modal-caixa{background:va
   border-radius:22px 22px 0 0!important;padding-bottom:env(safe-area-inset-bottom,0px);
  }
 }
+
+/* Usa o mesmo gesto da Agenda sem bloquear a rolagem vertical. */
+#sc190-dashboard .sc190-event[data-sc190-swipe]{position:relative;touch-action:pan-y pinch-zoom}
+#sc190-dashboard .sc190-timeline:has(.sc152-dragging){overflow:clip}
+html.sc191-aura.sc126 #sc190-dashboard .sc190-event.sc152-dragging{
+ background:var(--a-accent-soft)!important;transition:none!important;user-select:none;-webkit-user-select:none
+}
+#sc190-dashboard .sc190-event.sc152-dragging::after{
+ content:attr(data-swipe-hint);position:absolute;inset:auto auto 3px 7px;pointer-events:none;
+ background:var(--a-solid);color:var(--a-ink);font-size:11px;font-weight:700;border-radius:6px;padding:2px 5px
+}

@@ -13,8 +13,8 @@ const tasks=[
  {id:'t3',titulo:'Leitura para revisão',data:'2026-11-21',status:'feita'},
  {id:'t4',titulo:'Enviar comprovante',status:'aberta'}];
 const fixture={usuario:'teste@example.test',seq:1,config:{sc148_auto:'Não',sc148_prefs:'{"duration":30,"buffer":15}'},tarefas:tasks,eventos:slots,habitos:[{id:'h1',nome:'Leitura',dias:'0,1,2,3,4,5,6',ativo:'Sim'},{id:'h2',nome:'Alongamento',dias:'1,3,5',ativo:'Sim'}],registros:[{id:'h2-old',habito_id:'h2',data:'2026-11-16'}],metas:[{id:'m1',titulo:'Ler 2 livros',progresso:40,status:'ativa'}],notas:[]};
-async function open(browser,width,height,theme){
- const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,serviceWorkers:'block'});
+async function open(browser,width,height,theme,touch=false){
+ const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,hasTouch:touch,isMobile:touch,serviceWorkers:'block'});
  const page=await ctx.newPage();page.setDefaultTimeout(6500);
  page.on('pageerror',err=>{throw err});
  await page.route('**/*',route=>{
@@ -47,10 +47,69 @@ async function open(browser,width,height,theme){
  },theme);
  return {page,ctx};
 }
+async function agendaTouch(browser,artifact){
+ const {page,ctx}=await open(browser,390,860,'minimal',true);
+ try{
+  await page.evaluate(()=>{
+   D.tarefas.push({id:'swipe-task',titulo:'Ler capítulo',data:'2026-11-21',hora:'08:00',status:'aberta'});
+   const routine={titulo:'Caminhada',inicio:'12:00',fim:'12:30',dias:[0]};
+   D.config.rotina=JSON.stringify([routine]);
+   D.config.rotina_exc=JSON.stringify({'2026-11-22':{[rotChave(routine)]:{destino:'2026-11-21'}}});
+   renderTudo();
+  });
+  const cdp=await ctx.newCDPSession(page);
+  const row=id=>page.locator('#sc190-dashboard .sc190-event').filter({has:page.locator('button[data-id="'+id+'"]')});
+  async function drag(target,dx,dy,{cancel=false,preview=false}={}){
+   const button=target.locator('button');
+   const box=await button.boundingBox();
+   assert(box,'linha visível para o gesto');
+   const x=Math.round(box.x+Math.min(dx<0?100:26,box.width/2)),y=Math.round(box.y+box.height/2);
+   const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+   await touch('touchStart',[{x,y}]);
+   for(let i=1;i<=6;i++)await touch('touchMove',[{x:x+dx*i/6,y:y+dy*i/6}]);
+   if(preview){
+    assert.equal(await target.getAttribute('data-swipe-hint'),'✓ Concluir');
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+   }
+   await touch(cancel?'touchCancel':'touchEnd',[]);
+  }
+  const event=row('e1'),routine=row('rot0-2026-11-22'),task=row('swipe-task');
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await drag(event,-105,0);
+  await drag(event,31,0);
+  await drag(event,120,0,{cancel:true});
+  assert.equal(await page.evaluate(()=>D.eventos.find(e=>e.id==='e1')?.concluido||''),'');
+  assert.equal(await page.locator('#modal').isHidden(),true);
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await event.locator('button').tap();
+  await page.locator('#modal [data-sc152-complete="e1"]').waitFor();
+  await page.evaluate(()=>fecharModal());
+  await page.locator('#modal').waitFor({state:'hidden'});
+  await drag(event,120,0,{preview:true});
+  await page.waitForFunction(()=>D.eventos.find(e=>e.id==='e1')?.concluido==='Sim');
+  await event.waitFor({state:'detached'});
+  assert.equal(await page.locator('#modal').isHidden(),true);
+  await page.screenshot({path:path.join(artifact,'aura-agenda-gesto-concluido.png'),animations:'disabled'});
+  await page.locator('#toasts').getByRole('button',{name:/^Desfazer/}).last().click();
+  await event.waitFor();
+  assert.equal(await page.evaluate(()=>D.eventos.find(e=>e.id==='e1').concluido),'');
+  await drag(routine,120,0);
+  await page.waitForFunction(()=>itensDoDia('2026-11-21',false).some(i=>i.tipo==='rotina'&&i.feito));
+  assert.equal(await page.evaluate(()=>Object.values(rotExc()['2026-11-22'])[0].feito),1);
+  await drag(task,120,0);
+  await page.waitForFunction(()=>D.tarefas.find(t=>t.id==='swipe-task').status==='feita');
+  assert.equal(await page.locator('#modal').isHidden(),true);
+  await drag(event,15,-130);
+  await page.waitForFunction(()=>window.scrollY>0);
+  assert.equal(await page.evaluate(()=>D.eventos.find(e=>e.id==='e1').concluido),'');
+  console.log('PASS: swipes reais de toque na Agenda do dia: compromisso, desfazer, rotina movida, tarefa, toques e gestos sem conclusão.');
+ }finally{await ctx.close();}
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
  const artifact=path.join(root,'artefacts');fs.mkdirSync(artifact,{recursive:true});
  try{
+  await agendaTouch(browser,artifact);
   let n=0;
   for(const theme of ['minimal','glass','editorial','neural','executive']){
    for(const width of [320,390,768,1000,1440]){
