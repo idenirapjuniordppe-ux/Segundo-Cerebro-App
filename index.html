@@ -9568,8 +9568,8 @@ function current(){try{
   localStorage.setItem(KEY,'neural');localStorage.setItem(migrated,'1');
  }
  var v=localStorage.getItem(KEY);
- return THEMES.some(function(t){return t.id===v})?v:'neural';
- }catch(e){return 'neural';}}
+ return THEMES.some(function(t){return t.id===v})?v:'minimal';
+ }catch(e){return 'minimal';}}
 function updateMeta(id){var t=THEMES.find(function(x){return x.id===id;});var m=document.querySelector('meta[name="theme-color"]');if(m&&t)m.setAttribute('content',t.color);}
 function paint(){var chosen=current();document.querySelectorAll('#sc69-theme-options button[data-theme]').forEach(function(b){var selected=b.dataset.theme===chosen;b.setAttribute('aria-pressed',String(selected));var c=b.querySelector('.sc69-theme-state');if(c)c.textContent=selected?'✓':'○';});var status=document.getElementById('sc69-theme-status');if(status)status.textContent='Tema atual: '+THEMES.find(function(t){return t.id===chosen;}).name+' · Salvo neste aparelho.';}
 function apply(id,persist){if(!THEMES.some(function(t){return t.id===id;}))return false;
@@ -13059,7 +13059,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-12-03b";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-03c";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -13540,9 +13540,9 @@ const $=id=>document.getElementById(id),esc=x=>String(x??'').replace(/[&<>"']/g,
 const data=()=>typeof D==='object'&&D?D:{},rows=k=>Array.isArray(data()[k])?data()[k]:[],today=()=>hojeISO();
 const done=x=>window.SC111?SC111.finished(x):['feita','concluido','pago'].includes(x.status),name=x=>x.titulo||x.nome||x.descricao||'Sem título';
 let organize='tarefas',library='notas',libraryQuery='',busy=false,allNotesOpen=true;
-const mainTabs=[['hoje','fa-sun','Hoje'],['organizar','fa-layer-group','Organizar'],['biblioteca','fa-book-open','Biblioteca']];
-function tabFor(v){return ['tarefas','metas','organizar'].includes(v)?'organizar':['notas','biblioteca'].includes(v)?'biblioteca':v==='config'?'': 'hoje'}
-function navIcon(v){const paths={hoje:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/>',organizar:'<path d="m3 8 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 18l9 5 9-5"/>',biblioteca:'<path d="M12 5v16M12 5C9 3 6 3 3 4v16c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/>'};return '<svg class="sc129-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[v]+'</svg>'}
+const mainTabs=[['hoje','fa-sun','Hoje'],['agenda','fa-calendar-days','Agenda'],['organizar','fa-layer-group','Organizar'],['biblioteca','fa-book-open','Biblioteca']];
+function tabFor(v){if(v==='agenda')return 'agenda';return ['tarefas','metas','organizar'].includes(v)?'organizar':['notas','biblioteca'].includes(v)?'biblioteca':v==='config'?'': 'hoje'}
+function navIcon(v){const paths={agenda:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18m-12 5h6m-3-2v4"/>',hoje:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4M17 3v4M3 10h18"/>',organizar:'<path d="m3 8 9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 18l9 5 9-5"/>',biblioteca:'<path d="M12 5v16M12 5C9 3 6 3 3 4v16c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z"/>'};return '<svg class="sc129-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+paths[v]+'</svg>'}
 function nav(){const active=tabFor(vistaAtual);['nav-movel','nav-lateral'].forEach(id=>{const n=$(id);if(!n)return;n.innerHTML=mainTabs.map(([v,icon,title])=>'<button type="button" class="'+(id==='nav-movel'?'nav-m':'nav-i')+(active===v?' ativo':'')+'" data-v="'+v+'" data-sc126-route="'+v+'" aria-current="'+(active===v?'page':'false')+'">'+navIcon(v)+'<span>'+title+'</span></button>').join('')});}
 function button(label,attr,cls='sc126-inline'){return '<button type="button" class="'+cls+'" '+attr+'>'+esc(label)+'</button>'}
 function openAttr(type,id){return 'data-sc126-open="'+esc(type)+'" data-id="'+esc(id)+'"'}
@@ -15697,11 +15697,11 @@ document.addEventListener('click',function(e){
 <script src="./sc-drive-projetos.js?v=2026-11-20d"></script>
 <link rel="stylesheet" href="./sc-botoes-compactos.css?v=2026-11-21c">
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
-<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-11-22b">
+<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-03c">
 <script src="./sc-automacoes.js?v=2026-11-30a"></script>
-<script src="./sc-aura-dashboard.js?v=2026-11-30a"></script>
+<script src="./sc-aura-dashboard.js?v=2026-12-03c"></script>
 <script src="./sc-registros-planner.js?v=2026-11-30a"></script>
 <script src="./sc-contexto.js?v=2026-12-03a"></script>
-<script src="./sc-captura-agenda.js?v=2026-12-03b"></script>
+<script src="./sc-captura-agenda.js?v=2026-12-03c"></script>
 </body></html>
 

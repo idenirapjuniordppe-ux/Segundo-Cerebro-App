@@ -39,11 +39,11 @@ function setup(){
   return {dom,w};
 }
 test('HTML inclui arquivos de estrutura real e service worker os instala offline',()=>{
-  assert.match(html,/sc-aura-dashboard\.css\?v=2026-11-22b/);
-  assert.match(html,/sc-aura-dashboard\.js\?v=2026-11-30a/);
+  assert.match(html,/sc-aura-dashboard\.css\?v=2026-12-03c/);
+  assert.match(html,/sc-aura-dashboard\.js\?v=2026-12-03c/);
   assert.match(sw,/premium-dashboard-fiel-20261122b/);
-  assert.match(sw,/sc-aura-dashboard\.css\?v=2026-11-22b/);
-  assert.match(sw,/sc-aura-dashboard\.js\?v=2026-11-30a/);
+  assert.match(sw,/sc-aura-dashboard\.css\?v=2026-12-03c/);
+  assert.match(sw,/sc-aura-dashboard\.js\?v=2026-12-03c/);
   assert.match(sw,/const VERSION='2026-11-20d';/);
 });
 test('Código e CSS são legíveis e não alteram dados automaticamente',()=>{
@@ -61,10 +61,13 @@ test('O dashboard ocupa Hoje e preserva a rota Agenda',t=>{
   assert.equal(w.SC190Dashboard.model().tasks.length,3);
   assert.equal(w.SC190Dashboard.model().open.length,2);
   assert.equal(w.SC190Dashboard.model().balance,115000);
-  for(const heading of ['Prioridades do dia','Agenda do dia','Hábitos','Metas em andamento','Projetos em andamento'])
+  for(const heading of ['A fazer','Agenda do dia','Hábitos','Metas em andamento','Projetos em andamento'])
     assert(root.textContent.includes(heading),heading);
   assert(w.document.querySelector('#v-hoje .sc148-root'));
-  assert(root.textContent.includes('R$'));
+  assert(!root.textContent.includes('R$'),'Saldo fica em Finanças');
+  assert.equal(root.querySelectorAll('.sc190-hero time').length,1);
+  assert.equal(root.querySelector('.sc191-completed').open,false);
+  assert(!root.querySelector('.sc190-priorities [data-sc133-task="t1"]'),'Tarefa agendada não duplica na lista padrão');
   assert(!root.textContent.includes('R$ 4.320,00'),'Nenhum saldo fictício');
 });
 test('Controles reais usam a delegação existente sem simularem ações',t=>{
@@ -74,6 +77,7 @@ test('Controles reais usam a delegação existente sem simularem ações',t=>{
     const b=e.target.closest('[data-sc126-check],[data-sc126-open],[data-sc126-habit]');
     if(b)clicks.push([b.dataset.sc126Check||b.dataset.sc126Open||'hábito',b.dataset.id||b.dataset.sc126Habit]);
   });
+  w.document.querySelector('[data-sc190="filter"][data-value="pending"]').click();
   w.document.querySelector('#sc190-dashboard [data-sc126-check="t1"]').click();
   w.document.querySelector('#sc190-dashboard [data-sc126-open="projetos"]').click();
   assert.deepEqual(clicks,[['t1',undefined],['projetos','p1']]);
@@ -82,7 +86,7 @@ test('Controles reais usam a delegação existente sem simularem ações',t=>{
 test('Filtros e navegação temporal funcionam e exibem resultados dos dados',t=>{
   const {dom,w}=setup();t.after(()=>dom.window.close());
   w.document.querySelector('#sc190-dashboard [data-sc190="filter"][data-value="priority"]').click();
-  assert.equal(w.document.querySelectorAll('#sc190-dashboard .sc190-task').length,2,'Prioridade alta e top3 do dia');
+  assert.equal(w.document.querySelectorAll('#sc190-dashboard .sc190-task:not(.sc190-task-done)').length,2,'Prioridade alta e top3 do dia');
   w.document.querySelector('#sc190-dashboard [data-sc190="next"]').click();
   assert.equal(w.SC190Dashboard.getDay(),'2026-11-22');
   assert.equal(w.SC190Dashboard.model().tasks.length,1);
@@ -102,7 +106,7 @@ test('Sem conta configurada, saldo não é inventado',t=>{
   delete w.D.config.sc147_account;
   w.SC190Dashboard.render();
   assert.equal(w.SC190Dashboard.model().balance,null);
-  assert(w.document.getElementById('sc190-dashboard').textContent.includes('Configure nas Finanças'));
+  assert.doesNotMatch(w.document.getElementById('sc190-dashboard').textContent,/Saldo atual|Configure nas Finanças/);
 });
 
 test('Concluir tarefa pela interface original atualiza o novo painel',async t=>{
@@ -112,12 +116,14 @@ test('Concluir tarefa pela interface original atualiza o novo painel',async t=>{
       w.D.tarefas[0].status='feita';
     }
   });
+  w.document.querySelector('[data-sc190="filter"][data-value="pending"]').click();
   w.document.querySelector('#sc190-dashboard [data-sc126-check="t1"]').click();
   await Promise.resolve();
   const r=w.document.getElementById('sc190-dashboard');
   assert.equal(w.SC190Dashboard.model().open.length,1);
   assert.equal(r.querySelectorAll('.sc190-task-done').length,2);
-  assert(r.textContent.includes('2 concluídas'));
+  assert(r.textContent.includes('Concluídas (2)'));
+  assert.equal(r.querySelector('.sc191-completed').open,false);
 });
 test('Rerender global atualiza indicadores quando os dados são sincronizados',t=>{
   const {dom,w}=setup();t.after(()=>dom.window.close());
@@ -178,6 +184,7 @@ test('profundidade sinaliza apenas conclusões e progresso novos', t=>{
   const {dom,w}=setup();t.after(()=>dom.window.close());
   const query=s=>w.document.querySelector(s);
   assert.equal(query('.sc190-just-done'),null);
+  query('[data-sc190="filter"][data-value="pending"]').click();
   w.D.tarefas[0].status='feita';
   w.D.metas[0].progresso=100;
   w.D.registros.push({habito_id:'h1',data:'2026-11-21'});
@@ -191,14 +198,14 @@ test('profundidade sinaliza apenas conclusões e progresso novos', t=>{
   assert.equal(query('.sc190-task.sc190-just-done'),marked);
 });
 
-test('Hoje inclui tarefas sem data e permite expandir além da oitava',t=>{
+test('Hoje inclui tarefas sem data e permite expandir a lista resumida',t=>{
   const {dom,w}=setup();t.after(()=>dom.window.close());
   const doc=w.document;
   for(let i=0;i<10;i++)w.D.tarefas.push({id:'extra'+i,titulo:'Tarefa '+i,status:'aberta'});
   w.renderTudo();
-  assert.equal(doc.querySelectorAll('#sc190-dashboard .sc190-task').length,8);
+  assert.equal(doc.querySelectorAll('#sc190-dashboard .sc190-task:not(.sc190-task-done)').length,4);
   doc.querySelector('[data-sc190="expand-tasks"]').click();
-  assert.equal(doc.querySelectorAll('#sc190-dashboard .sc190-task').length,13);
+  assert.equal(doc.querySelectorAll('#sc190-dashboard .sc190-task:not(.sc190-task-done)').length,11);
   assert.match(doc.querySelector('[data-sc133-task="extra9"]').textContent,/Sem data/);
   let creation,opened=false;
   w.abrirTarefa=task=>{creation=task;};

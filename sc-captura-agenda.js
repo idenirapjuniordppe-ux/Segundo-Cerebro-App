@@ -208,12 +208,13 @@ function persist(){
 }
 function discard(){
  if(key())try{localStorage.removeItem(key());}catch(_){}
- draft=null;version++;busy=false;
+ openOptions.clear();draft=null;version++;busy=false;
 }
-function choice(label,fn,index='',extra=''){
- return '<button type="button" class="btn btn-s" onclick="'+C('SCCapturaAgenda.'+fn,index,extra)+'">'+h(label)+'</button>';
+function choice(label,fn,index='',extra='',primary=false){
+ return '<button type="button" class="btn btn-s'+(primary?' sc191-cap-primary':'')+'"'+(primary?' autofocus':'')+' onclick="'+C('SCCapturaAgenda.'+fn,index,extra)+'">'+h(label)+'</button>';
 }
 const close='<button type="button" class="btn btn-s" onclick="fecharModal()">Fechar</button>';
+const openOptions=new Set();
 const shell=(label,body)=>'<section class="sc-reg-card"><strong>'+h(label)+'</strong>'+body+'</section>';
 function matchesAccepted(c,hits){
  return c.accepted&&c.accepted===finger(hits);
@@ -255,26 +256,35 @@ function render(){
   const alt=conflict||(!c.start&&c.period)?options(c,others):[];
   const move=conflict?suggestedMove(c,others,hits):null;
   let html='<p class="subt">'+h([c.operation&&({excluir:'Excluir',alterar:'Alterar',registrar_habito:'Registrar hábito',anexar_nota:'Acrescentar à nota'})[c.operation],c.day&&dataBonita(c.day),durationLabel(c),c.due&&'Prazo: '+dataBonita(c.due)].filter(Boolean).join(' · '))+'</p>';
+  let tools='';
   if(issue||c.start||c.period){
-   html+='<div class="sc-reg-tools"><label>Dia<input class="input" type="date" id="sc-cap-day-'+i+'" value="'+h(c.day||'')+'"></label>'+
+   tools+='<div class="sc-reg-tools"><label>Dia<input class="input" type="date" id="sc-cap-day-'+i+'" value="'+h(c.day||'')+'"></label>'+
     '<label>Hora<input class="input" type="time" id="sc-cap-time-'+i+'" value="'+h(c.start||'')+'"></label>'+
     '<label>Minutos<input class="input" type="number" min="1" max="1440" id="sc-cap-min-'+i+'" value="'+h(effective(c)||'')+'"></label>'+
     choice('Conferir horário','edit',i)+'</div>';
   }
   if(issue)html+='<p role="status">'+h(issue)+'</p>';
   if(issue&&c.alternate?.length)html+=c.alternate.map(x=>choice(x,'pickTime',i,x)).join('');
-  if(conflict)html+='<p role="status">'+h('Conflito: '+[...new Set(hits.map(x=>x.title+(x.travel?' · trajeto de '+x.travel+' min':x.margin?' · margem de transição':'')+' '+hhmm(x.start)+'–'+(x.end===1440?'24:00':hhmm(x.end))))].join(' · '))+'</p>';
-  if(alt.length)html+=alt.map(x=>choice('Usar '+x.start,'pickTime',i,x.start)).join('');
-  if(move)html+='<p>'+h('Manter '+c.start+' e mover '+move.title+' de '+move.from+' para '+move.start)+'</p>'+choice('Confirmar os dois horários','moveTask',i);
-  if(conflict&&c.start)html+=choice('Manter sobreposição','allow',i);
+  if(conflict)html+='<div class="sc191-cap-conflict"><strong>'+h(c.start?c.start+' precisa de ajuste':'Horário em conflito')+'</strong><p role="status">'+h('Conflito: '+[...new Set(hits.map(x=>x.title+(x.travel?' · trajeto de '+x.travel+' min':x.margin?' · margem de transição':'')+' '+hhmm(x.start)+'–'+(x.end===1440?'24:00':hhmm(x.end))))].join(' · '))+'</p></div>';
+  if(alt.length){
+   const first=alt[0];
+   html+='<div class="sc191-cap-recommend"><span>Próximo horário livre</span><strong>'+h(first.start+'–'+hhmm((numeric(first.start)+first.minutes)%1440))+'</strong></div>'+
+     choice('Usar '+first.start,'pickTime',i,first.start,true);
+   tools+=alt.slice(1).map(x=>choice('Usar '+x.start,'pickTime',i,x.start)).join('');
+  }
+  if(move)tools+='<p>'+h('Manter '+c.start+' e mover '+move.title+' de '+move.from+' para '+move.start)+'</p>'+choice('Confirmar os dois horários','moveTask',i);
+  if(conflict&&c.start)tools+=choice('Manter sobreposição','allow',i);
   if(c.move)html+='<p>'+h(c.move.title+' será movida para '+c.move.start+'.')+'</p>';
   if(draft.local&&c.raw&&!c.explicit&&['tarefa','evento'].includes(c.kind)&&c.start)
-   html+=choice(c.kind==='tarefa'?'Registrar como compromisso':'Registrar como tarefa','switchKind',i);
-  return shell(c.title,html+choice('Retirar da captura','remove',i)+(!issue&&!conflict&&!draft.unknown&&draft.cards.length>1?choice('Salvar só este','save',i):''));
+   tools+=choice(c.kind==='tarefa'?'Registrar como compromisso':'Registrar como tarefa','switchKind',i);
+  tools+=choice('Retirar da captura','remove',i);
+  html+=conflict?'<details class="sc191-cap-options" data-option="'+i+'"'+(openOptions.has(i)?' open':'')+'><summary>Ver opções</summary>'+tools+'</details>':tools;
+  return shell(c.title,html+(!issue&&!conflict&&!draft.unknown&&draft.cards.length>1?choice('Salvar só este','save',i):''));
  }).join('');
  abrirModal('Revisar captura','<div id="sc-cap-review">'+
   (draft.unknown?'<p role="status">Google Agenda ainda não conferido. A captura fica guardada neste aparelho.</p>'+choice('Conferir novamente','retry'):'')+
   body+'</div>',close+choice('Salvar captura','save'));
+ el('sc-cap-review')?.querySelectorAll('details[data-option]').forEach(row=>row.addEventListener('toggle',()=>{const i=Number(row.dataset.option);if(row.isConnected){if(row.open)openOptions.add(i);else openOptions.delete(i);}}));
 }
 function active(versionAtStart,origin){return version===versionAtStart&&sc166Geracao===origin&&draft?.generation===origin;}
 function checkTravel(cards){
@@ -423,7 +433,7 @@ function begin(cards,text,suf,local,original){
  if(!cards?.length||cards.some(x=>!x))return false;
  if(!sc166Escopo)return false;
  if(draft&&draft.text===text&&draft.suf===suf){render();return true;}
- draft={cards,text,suf,local,original,generation:sc166Geracao,unknown:false};version++;
+ openOptions.clear();draft={cards,text,suf,local,original,generation:sc166Geracao,unknown:false};version++;
  if(!persist()){draft=null;throw Error('Não consegui guardar esta captura no aparelho. O texto foi mantido.');}
  inspect(local&&cards.every(c=>c.a.acao==='criar'||c.a.acao==='anexar_nota'));
  return true;
