@@ -3199,6 +3199,7 @@ function drenarFila(){
       if(cmd.tabela==='eventos') gcalCache = {};
       aplicarDados(r);          // descarta sozinho se for mais velha que a já aplicada; reaplica o que ainda está na fila
       if(window.SC151FX)SC151FX.ack(cmd,r);
+      window.SCCapturaAgenda?.ack();
       if(fila.length) drenarFila();
       else { statusNuvem(); SC167.renderAfterAck(); }
     })
@@ -13058,7 +13059,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-11-30a";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-03a";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -13369,7 +13370,7 @@ function conflict(tab,record,id,virtual){
   if(d!==null&&a<d&&b>c)throw Error('Esse horário coincide com “'+(o.titulo||'outro compromisso')+'”. Diga outro horário.');
  }
 }
-function prepare(result,ctx,snapshots){
+function prepare(result,ctx,snapshots,agendaVerified=false){
  const checked=sc120Validate_(result,ctx),refs={},commands=[],changes=[],skipped=[];
  const virtual={};Object.keys(SC120_FIELDS).forEach(t=>virtual[t]=copy(D[t]||[]));
  for(const a of checked.acoes){
@@ -13390,7 +13391,7 @@ function prepare(result,ctx,snapshots){
   const id=old?String(old.id):uid(a.tabela==='tarefas'&&fields.recorrencia?'sc166r-':a.tabela[0]+'ia');
   if(a.acao==='criar')refs[a.ref]=id;
   const after=a.acao==='excluir'?null:Object.assign({},old||defaultFields(a.tabela),fields,{id});
-  if(after&&(!old||['data','hora','inicio','fim','duracao'].some(k=>Object.prototype.hasOwnProperty.call(fields,k))))conflict(a.tabela,after,id,virtual);
+  if(!agendaVerified&&after&&(!old||['data','hora','inicio','fim','duracao'].some(k=>Object.prototype.hasOwnProperty.call(fields,k))))conflict(a.tabela,after,id,virtual);
   if(old&&after&&snapshot(a.tabela,old)===snapshot(a.tabela,after)){skipped.push(old.titulo||old.nome);continue;}
   const cmd=Object.assign({tipo:after?'SALVAR':'EXCLUIR',tabela:a.tabela,cid:uid('ia'),tentativas:0},extra(a.tabela));
   if(after)cmd.itens=[old&&a.tabela==='notas'?Object.assign({id},fields):after];else cmd.ids=[id];
@@ -13423,8 +13424,8 @@ function enqueue(commands){
  celebrations.forEach(before=>{try{Celebracao.aposSalvar(before);}catch(_){}});
  try{renderTudo();statusNuvem();drenarFila();}catch(_){/* Lote já durável: uma recarga o retoma. */}
 }
-function execute(result,ctx,snapshots){
- const plan=prepare(result,ctx,snapshots);if(window.SC145){SC145.validatePlan(plan);if(plan.changes.length&&!SC145.persistUndo({changes:plan.changes,at:Date.now()}))throw Error('Não consegui guardar a reversão neste aparelho. Nenhuma ação executada.');}enqueue(plan.commands);
+function execute(result,ctx,snapshots,agendaVerified=false){
+ const plan=prepare(result,ctx,snapshots,agendaVerified);if(window.SC145){SC145.validatePlan(plan);if(plan.changes.length&&!SC145.persistUndo({changes:plan.changes,at:Date.now()}))throw Error('Não consegui guardar a reversão neste aparelho. Nenhuma ação executada.');}enqueue(plan.commands);
  if(plan.changes.length){
   undo={changes:plan.changes,at:Date.now()};lastTouched=plan.changes.map(x=>key(x.tabela,x.id));
   lastResult=JSON.stringify(plan.changes.map(x=>({tabela:x.tabela,id:x.id,titulo:(x.after||x.before).titulo||(x.after||x.before).nome,acao:x.checkin?(x.checkin.after?'hábito marcado':'hábito desmarcado'):x.after?(x.before?'alterado':'criado'):'excluido'})));
@@ -13457,6 +13458,7 @@ function send(suf){
  if(/^(desfazer|desfaça|desfaca|desfazer última ação|desfazer ultima acao)[.!]?$/i.test(text)){
   try{s.answer=undoLast();remember(text,s.answer);clear(suf,field);}catch(e){s.answer=e.message;s.armed=false;s.last='';}paint(suf,s.answer);return;
  }
+ try{if(window.SCCapturaAgenda?.local(text,suf)){clear(suf,field);return;}}catch(e){s.answer=e.message;s.armed=false;s.last='';paint(suf,s.answer);return;}
  const ctx=context(text),resolved=SC140.resolve(text,ctx.hoje),snapshots={};ctx.registros.forEach(r=>snapshots[key(r.tabela,r.id)]=snapshot(r.tabela,current(r.tabela,r.id)));
  const seq=++s.seq,request=++requestId;let settled=false;inflight=true;paint(suf,'Entendendo…');
  const finish=()=>{if(settled||request!==requestId)return false;if(window.SC151FX)SC151FX.processing(suf,'');settled=true;clearTimeout(requestTimer);requestTimer=0;inflight=false;return true};
@@ -13464,7 +13466,7 @@ function send(suf){
  const stale=()=>!live(field)||seq!==s.seq||field!==el('captura'+suf)||field.value.trim()!==text;
  try{google.script.run.withSuccessHandler(result=>{
   if(!finish())return;if(stale()){s.last='';if(!live(field))s.armed=false;else schedule(suf);return;}
-  try{SC167.captureCheck(result,resolved);s.answer=execute(result,ctx,snapshots);if(window.SC145)SC145.setRefs(result,ctx);SC140.accept(resolved,result);remember(text,s.answer);clear(suf,field);}catch(e){s.answer='Não executei: '+e.message;remember(text,s.answer);s.armed=false;s.last='';}
+  try{SC167.captureCheck(result,resolved);if(window.SCCapturaAgenda?.proposed(result,text,suf,ctx,snapshots)){clear(suf,field);paint(suf,'');return;}s.answer=execute(result,ctx,snapshots);if(window.SC145)SC145.setRefs(result,ctx);SC140.accept(resolved,result);remember(text,s.answer);clear(suf,field);}catch(e){s.answer='Não executei: '+e.message;remember(text,s.answer);s.armed=false;s.last='';}
   paint(suf,s.answer);
  }).withFailureHandler(error=>{
   if(!finish())return;if(stale()){s.last='';if(!live(field))s.armed=false;else schedule(suf);return;}
@@ -14758,12 +14760,12 @@ function timelineEntries(d){
   const finish=hh(end%1440),length=Number(t.duracao),known=Number.isInteger(length)&&length>0;
   const label=continues?(known?'Continua até '+finish:'Continuação · duração estimada'):
    t.hora+(known?'–'+finish+(nextDay?' · dia seguinte':''):' · duração não definida');
-  return [{kind:'task',id:t.id,title:t.titulo,start:continues?0:start,end:continues?end-1440:Math.min(1440,end),label,done:state==='done',state}];
+  return [{kind:'task',id:t.id,title:t.titulo,local:t.local||'',start:continues?0:start,end:continues?end-1440:Math.min(1440,end),label,done:state==='done',state}];
  });
  events(d).forEach(e=>{
   const {start,end,allDay}=e.plannerSpan;if(allDay)return;
   const state=SC153.state(e,e.plannerKind==='event'?'eventos':e.plannerKind);
-  out.push({kind:e.plannerKind,id:e.id,title:e.titulo,start,end,label:eventHours(e)+(window.SC170?.blockCaption(e)||''),done:state==='done',state,routine:e.rotina,flexRoutine:!!(e.rotina&&rotinaDe(e.ri)?.flexivel)});
+  out.push({kind:e.plannerKind,id:e.id,title:e.titulo,local:e.local||'',start,end,label:eventHours(e)+(window.SC170?.blockCaption(e)||''),done:state==='done',state,routine:e.rotina,flexRoutine:!!(e.rotina&&rotinaDe(e.ri)?.flexivel)});
  });
  return out.sort((a,b)=>a.start-b.start||b.end-a.end);
 }
@@ -15699,6 +15701,7 @@ document.addEventListener('click',function(e){
 <script src="./sc-automacoes.js?v=2026-11-30a"></script>
 <script src="./sc-aura-dashboard.js?v=2026-11-30a"></script>
 <script src="./sc-registros-planner.js?v=2026-11-30a"></script>
-<script src="./sc-contexto.js?v=2026-11-30a"></script>
+<script src="./sc-contexto.js?v=2026-12-03a"></script>
+<script src="./sc-captura-agenda.js?v=2026-12-03a"></script>
 </body></html>
 

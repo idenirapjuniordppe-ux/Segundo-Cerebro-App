@@ -171,6 +171,7 @@ function syncDetail(id){
   (info.failed.length?'<button type="button" class="btn btn-s" onclick="fecharModal();irPara(\'config\')">Abrir ajustes</button>':''));
 }
 let activeProject='',proposal=null;
+function captureProject(){return activeProject;}
 function context(id){activeProject=String(id||'');}
 function capture(text){
  const match=normalize(text).match(/^(?:passa|passe|mude|muda|reagende|reprograme) (?:a |o )?(.+?) (?:para|pra) (?:a )?(.+)$/);
@@ -199,5 +200,5 @@ function confirmCapture(id){
  }
 }
 window.addEventListener('sc166:conta-limpa',()=>{activeProject='';proposal=null;});
-window.SCContexto={project,openTask,openNote,reschedule,next,goal,goalPlan,habit,habitSet,habitCompleted,routine,routineShort,finance,financeDetail,sync,syncLabel,syncDetail,context,capture,confirmCapture};
+window.SCContexto={project,openTask,openNote,reschedule,next,goal,goalPlan,habit,habitSet,habitCompleted,routine,routineShort,finance,financeDetail,sync,syncLabel,syncDetail,context,captureProject,capture,confirmCapture};
 })();

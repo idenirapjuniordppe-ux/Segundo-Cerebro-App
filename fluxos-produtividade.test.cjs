@@ -361,3 +361,91 @@ test('meta usa janelas confirmadas, e erro de estudo seleciona questão alternat
  assert.match(q('#modal-corpo').textContent,/Apostila de Recursos, p\. 12/);
  assert.ok([...d.querySelectorAll('#modal-corpo button')].some(b=>b.textContent==='Abrir nota de origem'));
 });
+
+test('captura local separa prazo, horário de 24h e duas intenções',async t=>{
+ const {w}=await app(t,{config:{sc148_prefs:'{"duration":30}'}});
+ w.eval(readFileSync('sc-captura-agenda.js','utf8'));
+ const c=w.SCCapturaAgenda.recognize('Treino amanhã às 11h. Também preciso pagar a internet até dia 25');
+ assert.equal(c.length,2);
+ assert.equal(c[0].start,'11:00');
+ assert.equal(c[0].day,'2026-11-21');
+ assert.equal(c[0].question,'');
+ assert.equal(c[1].due,'2026-11-25');
+ assert.equal(c[1].day,'');
+ assert.equal(c[1].a.campos.find(x=>x.campo==='notas').valor,'[prazo:2026-11-25]');
+});
+
+test('captura oferece alternativa para sobreposição e só grava depois da confirmação',async t=>{
+ const {w,q,online}=await app(t,{config:{sc148_prefs:'{"duration":30,"buffer":15}'},
+  tarefas:[record('t1','Estudar Recursos',{data:'2026-11-21',hora:'14:00',duracao:'30',notas:'[planner:auto]'})]});
+ w.eval(readFileSync('sc-captura-agenda.js','utf8'));
+ assert(w.SCCapturaAgenda.local('Marque uma reunião amanhã às 14h',''));
+ await new Promise(r=>setTimeout(r,0));
+ assert.match(q('#modal-corpo').textContent,/Conflito: Estudar Recursos/);
+ assert.match(q('#modal-corpo').textContent,/Usar 14:45/);
+ assert.match(q('#modal-corpo').textContent,/Confirmar os dois horários/);
+ assert.equal(w.D.eventos.length,0);
+ w.SCCapturaAgenda.pickTime('0','14:45');
+ await new Promise(r=>setTimeout(r,0));
+ await w.SCCapturaAgenda.save('');
+ assert.equal(w.D.eventos.length,1);
+ assert.equal(w.D.eventos[0].inicio,'14:45');
+ assert.equal(w.D.tarefas[0].hora,'14:00');
+ assert.equal(w.lerFila().length,1);
+ assert(w.SC120.canUndo());
+ online(false);
+ w.SC120.undoLast();
+ assert.equal(w.D.eventos.length,0);
+});
+
+test('captura retém rascunho offline com Agenda conectada e revalida antes de gravar',async t=>{
+ const {w,q,calls,online}=await app(t,{config:{sc148_prefs:'{"duration":30}',google_agenda:'Sim'}});
+ w.eval(readFileSync('sc-captura-agenda.js','utf8'));
+ assert(w.SCCapturaAgenda.local('Agende consulta amanhã às 14h',''));
+ await new Promise(r=>setTimeout(r,0));
+ assert.match(q('#modal-corpo').textContent,/Google Agenda ainda não conferido/);
+ assert.equal(w.lerFila().length,0);
+ online(true);w.SCCapturaAgenda.retry();
+ calls.at(-1).ok({eventos:[]});
+ await new Promise(r=>setTimeout(r,0));
+ const saving=w.SCCapturaAgenda.save('');
+ calls.at(-1).ok({eventos:[{id:'external',titulo:'Consulta já marcada',data:'2026-11-21',inicio:'14:00',fim:'15:00'}]});
+ await saving;
+ assert.equal(w.lerFila().length,0);
+ assert.match(q('#modal-corpo').textContent,/Consulta já marcada/);
+});
+
+test('flexibilidade mantém a janela pedida, e mover tarefa rearranja os dois registros juntos',async t=>{
+ const {w,q}=await app(t,{config:{sc148_prefs:'{"duration":30,"buffer":15}'},
+  tarefas:[record('t1','Estudar Recursos',{data:'2026-11-21',hora:'14:00',duracao:'30',notas:'[planner:auto]'})]});
+ w.eval(readFileSync('sc-captura-agenda.js','utf8'));
+ assert(w.SCCapturaAgenda.local('Marque reunião amanhã às 14h',''));
+ await new Promise(r=>setTimeout(r,5));
+ w.SCCapturaAgenda.moveTask('0');
+ assert.match(q('#modal-corpo').textContent,/será movida/);
+ await w.SCCapturaAgenda.save('');
+ assert.equal(w.D.eventos[0].inicio,'14:00');
+ assert.notEqual(w.D.tarefas[0].hora,'14:00');
+ assert.equal(new Set(w.lerFila().map(c=>c.sc120_group)).size,1);
+ assert(w.SCCapturaAgenda.local('Estudar amanhã em qualquer horário à tarde',''));
+ await new Promise(r=>setTimeout(r,10));
+ assert.equal(w.D.tarefas.length,2);
+ assert(w.D.tarefas[1].hora>='12:00'&&w.D.tarefas[1].hora<'18:00');
+});
+
+test('sobreposição explícita mantém dois compromissos e repetir a captura não cria duplicata',async t=>{
+ const {w,q}=await app(t,{config:{sc148_prefs:'{"duration":30,"buffer":15}'},
+  eventos:[{id:'e1',titulo:'Consulta',data:'2026-11-21',inicio:'14:00',fim:'15:00'}]});
+ w.eval(readFileSync('sc-captura-agenda.js','utf8'));
+ const text='Marque reunião amanhã às 14h';
+ assert(w.SCCapturaAgenda.local(text,''));
+ await new Promise(r=>setTimeout(r,5));
+ assert.match(q('#modal-corpo').textContent,/Manter sobreposição/);
+ w.SCCapturaAgenda.allow('0');await w.SCCapturaAgenda.save('');
+ assert.equal(w.D.eventos.length,2);
+ assert(w.SCCapturaAgenda.local(text,''));
+ await new Promise(r=>setTimeout(r,5));
+ w.SCCapturaAgenda.allow('0');await w.SCCapturaAgenda.save('');
+ assert.equal(w.D.eventos.length,2);
+ assert.equal(w.lerFila().length,1);
+});
