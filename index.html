@@ -6582,8 +6582,8 @@ function renderMetas(){
     hab.map(function(x){
       var sch = String(x.dias||'').split(',');
       return '<tr><td class="py-1.5 pr-3 cursor-pointer font-medium" onclick="'+C('abrirHabito',x.id)+'"><span class="inline-block w-2.5 h-2.5 rounded-full mr-1.5" style="background:'+h(x.cor||'#6d28d9')+'"></span>'+h(x.nome)+'</td>'+dias.map(function(d){
-        var f = habitoFeito(x.id,d), prog = sch.indexOf(String(deISO(d).getDay()))>=0;
-        return '<td class="text-center"><span class="chk redondo '+(f?'feito':'')+'" style="'+(prog||f?'':'opacity:.35')+'" onclick="'+C('marcarHabito',x.id,d)+'">'+(f?'<i class="fa-solid fa-check text-[12px]"></i>':'')+'</span></td>';
+        var f = habitoFeito(x.id,d), prog = sch.indexOf(String(deISO(d).getDay()))>=0, miss=window.SC120?.habitOccurrence?.(x.id,d)==='nao_realizado';
+        return '<td class="text-center"><span class="chk redondo '+(f?'feito':miss?'sc192-legacy-missed':'')+'" style="'+(prog||f||miss?'':'opacity:.35')+'" title="'+(f?'Realizado':miss?'Não realizado':'Sem registro')+'" onclick="'+C('marcarHabito',x.id,d)+'">'+(f?'<i class="fa-solid fa-check text-[12px]"></i>':miss?'×':'')+'</span></td>';
       }).join('')+'<td class="text-center text-xs font-bold text-orange-600">'+(sequencia(x)||'')+'</td></tr>';
     }).join('')+'</tbody></table>' : '<p class="subt">Nenhum hábito. Use o botão "Hábito".</p>';
   renderHeat();
@@ -13059,7 +13059,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-12-03c";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-03d";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -13424,6 +13424,43 @@ function enqueue(commands){
  celebrations.forEach(before=>{try{Celebracao.aposSalvar(before);}catch(_){}});
  try{renderTudo();statusNuvem();drenarFila();}catch(_){/* Lote já durável: uma recarga o retoma. */}
 }
+const habitLegacyKey=id=>'sc_habito_ocorrencia_'+id;
+const habitDayPrefix=id=>'sc_habito_nao_realizado_'+encodeURIComponent(id)+':';
+const habitDayKey=(id,day)=>habitDayPrefix(id)+day;
+function readHabitExtras(id){
+ try{const o=JSON.parse(D.config[habitLegacyKey(id)]||'{}');return o&&typeof o==='object'&&!Array.isArray(o)?o:{};}catch(_){return {};}
+}
+function habitOccurrence(id,day){
+ if(habitoFeito(id,day))return 'realizado';
+ if(D.config[habitDayKey(id,day)]==='1')return 'nao_realizado';
+ const old=readHabitExtras(id)[day];
+ return old==='curta'||old==='pausa'?old:'sem_registro';
+}
+function habitOccurrenceRecords(id){
+ const dates=new Set(D.registros.filter(r=>String(r.habito_id)===String(id)).map(r=>r.data));
+ const extras=readHabitExtras(id);
+ Object.keys(extras).filter(d=>extras[d]==='curta'||extras[d]==='pausa').forEach(d=>dates.add(d));
+ const prefix=habitDayPrefix(id);
+ Object.keys(D.config).filter(k=>k.startsWith(prefix)&&D.config[k]==='1').forEach(k=>dates.add(k.slice(prefix.length)));
+ return Array.from(dates).filter(sc120Date_).sort().reverse().map(day=>({day,status:habitOccurrence(id,day)}));
+}
+function recordHabitOccurrence(id,day,kind){
+ const hb=obter('habitos',id);
+ if(!hb.id||hb.ativo==='Não'||!sc120Date_(day)||day>hojeISO()||!['realizado','nao_realizado','sem_registro'].includes(kind))
+  throw Error('Escolha um hábito ativo e uma data que não esteja no futuro.');
+ const marked=habitoFeito(id,day),done=kind==='realizado',missed=kind==='nao_realizado';
+ const key=habitDayKey(id,day),extras=readHabitExtras(id),config={},commands=[];
+ if((D.config[key]==='1')!==missed)config[key]=missed?'1':'';
+ if(Object.hasOwn(extras,day)){
+  delete extras[day];
+  config[habitLegacyKey(id)]=JSON.stringify(extras);
+ }
+ if(Object.keys(config).length)commands.push({tipo:'SALVAR_CONFIG',dados:config,cid:uid('cfg'),tentativas:0});
+ if(marked!==done)commands.push({tipo:'MARCAR_HABITO',habito_id:String(id),data:day,feito:done,cid:uid('hab'),tentativas:0});
+ // A troca de estado só aparece depois que as duas partes do comando estão duráveis.
+ enqueue(commands);
+ return true;
+}
 function execute(result,ctx,snapshots,agendaVerified=false){
  const plan=prepare(result,ctx,snapshots,agendaVerified);if(window.SC145){SC145.validatePlan(plan);if(plan.changes.length&&!SC145.persistUndo({changes:plan.changes,at:Date.now()}))throw Error('Não consegui guardar a reversão neste aparelho. Nenhuma ação executada.');}enqueue(plan.commands);
  if(plan.changes.length){
@@ -13482,7 +13519,7 @@ document.addEventListener('input',e=>{if(['captura','captura-m'].includes(e.targ
 document.addEventListener('compositionstart',e=>{if(!['captura','captura-m'].includes(e.target.id))return;const s=state(e.target.id==='captura-m'?'-m':'');s.seq++;s.armed=false;clearTimeout(s.timer);s.composing=true;});
 document.addEventListener('compositionend',e=>{if(!['captura','captura-m'].includes(e.target.id))return;const suf=e.target.id==='captura-m'?'-m':'';state(suf).composing=false;input(suf);});
 window.SC115={send,state,input,voiceStart:function(suf){const s=state(suf||'');s.seq++;s.armed=false;clearTimeout(s.timer);},delay:PAUSE};
-window.SC120={understanding:SC140,context,prepare,execute,undoLast,state,reset,snapshot,conversation:()=>copy(turns),recent:()=>{try{return JSON.parse(lastResult||'[]')}catch(_){return []}},canUndo:()=>!!(undo||window.SC145&&SC145.restoreUndo())&&(!undo||Date.now()-undo.at<TTL)};
+window.SC120={understanding:SC140,context,prepare,execute,undoLast,state,reset,snapshot,habitDayKey,habitOccurrence,habitOccurrenceRecords,recordHabitOccurrence,conversation:()=>copy(turns),recent:()=>{try{return JSON.parse(lastResult||'[]')}catch(_){return []}},canUndo:()=>!!(undo||window.SC145&&SC145.restoreUndo())&&(!undo||Date.now()-undo.at<TTL)};
 })();
 
 </script>
@@ -13624,7 +13661,7 @@ function renderHome(){const host=$('sc100-home');if(!host)return;let cal=$('sc12
  let hs=$('sc126-home-habits');if(!hs){hs=document.createElement('section');hs.id='sc126-home-habits';host.appendChild(hs)}const due=habits();hs.innerHTML=due.length?'<div class="sc100-pane"><div class="sc100-pane-heading">Hábitos de hoje</div>'+due.map(x=>{const marked=habitoFeito(x.id,today());return '<div class="sc126-row" data-sc167-kind="habit" data-sc131-habit="'+esc(x.id)+'"><button type="button" class="sc126-check" data-sc126-habit="'+esc(x.id)+'" aria-pressed="'+marked+'" aria-label="'+(marked?'Desmarcar ':'Concluir ')+esc(x.nome)+'">'+(marked?'☑':'☐')+'</button><button class="sc126-row-main" '+openAttr('habitos',x.id)+'><strong>'+esc(x.nome)+'</strong><small>'+esc(sequencia(x))+' dia(s) de sequência</small></button></div>'}).join('')+'</div>':'';
  const go=host.querySelector('[data-sc100-action="tarefas"]');if(go){go.onclick=e=>{e.stopImmediatePropagation();organize='tarefas';irPara('organizar')}}
 }
-function contextBar(){let bar=$('sc126-context-bar');if(!bar){bar=document.createElement('div');bar.id='sc126-context-bar';$('v-hoje').parentNode.insertBefore(bar,$('v-hoje'))}const v=vistaAtual;bar.innerHTML=['agenda','tarefas','metas','notas','config'].includes(v)?button('‹ '+(v==='config'?'Voltar':v==='agenda'?'Hoje':v==='notas'?'Biblioteca':'Organizar'),'data-sc126-route="'+(v==='config'?'hoje':tabFor(v))+'"','sc126-back'):'';}
+function contextBar(){let bar=$('sc126-context-bar');if(!bar){bar=document.createElement('div');bar.id='sc126-context-bar';$('v-hoje').parentNode.insertBefore(bar,$('v-hoje'))}const v=vistaAtual;bar.innerHTML=['agenda','tarefas','metas','notas','config'].includes(v)?button('‹ '+(v==='config'?'Voltar':v==='agenda'?'Hoje':v==='notas'?'Biblioteca':'Organizar'),'data-sc126-route="'+(['config','agenda'].includes(v)?'hoje':tabFor(v))+'"','sc126-back'):'';}
 function refresh(){if(busy)return;busy=true;try{nav();contextBar();if(vistaAtual==='organizar')renderOrganize();if(vistaAtual==='biblioteca')renderLibrary();if(vistaAtual==='hoje')renderHome()}finally{busy=false}}
 function detail(type,id){if(type!=='projetos')window.SCContexto?.context(type==='tarefas'?obter('tarefas',id).projeto:'');if(type==='projetos')return projectDetail(id,'tarefas');const x=rows(type).find(x=>String(x.id)===String(id));if(!x){toast('Registro não encontrado.',true);return}if(type==='notas'){if(window.SC138Notes)return SC138Notes.open(id);return abrirNota(id);}if(type==='eventos')return abrirEvento(id);if(type==='habitos')return abrirHabito(id);if(type==='financas'&&window.SC146)return SC146.edit(id);if(type==='estudos'||type==='financas'){SC10.open(type);SC10.edit(id);return}
  let html='<div class="sc126-page"><p class="sc126-caption">'+esc(meta(x))+'</p><div class="sc126-tools">'+button('Editar', 'data-sc126-edit="'+type+'" data-id="'+esc(id)+'"')+(type==='tarefas'&&sc155Lifecycle(x)==='open'?button('Reprogramar','data-sc154-reschedule="tarefas" data-id="'+esc(id)+'"'):'')+(type==='tarefas'?button(done(x)?'Reabrir':'Concluir','data-sc126-check="'+esc(id)+'"'):'')+'</div>';
@@ -15697,11 +15734,11 @@ document.addEventListener('click',function(e){
 <script src="./sc-drive-projetos.js?v=2026-11-20d"></script>
 <link rel="stylesheet" href="./sc-botoes-compactos.css?v=2026-11-21c">
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
-<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-03c">
+<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-03d">
 <script src="./sc-automacoes.js?v=2026-11-30a"></script>
-<script src="./sc-aura-dashboard.js?v=2026-12-03c"></script>
+<script src="./sc-aura-dashboard.js?v=2026-12-03d"></script>
 <script src="./sc-registros-planner.js?v=2026-11-30a"></script>
-<script src="./sc-contexto.js?v=2026-12-03a"></script>
+<script src="./sc-contexto.js?v=2026-12-03d"></script>
 <script src="./sc-captura-agenda.js?v=2026-12-03c"></script>
 </body></html>
 

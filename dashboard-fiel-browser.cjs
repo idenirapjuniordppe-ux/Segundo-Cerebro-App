@@ -12,7 +12,7 @@ const tasks=[
  {id:'t2',titulo:'Pagar internet',data:'2026-11-20',status:'aberta'},
  {id:'t3',titulo:'Leitura para revisão',data:'2026-11-21',status:'feita'},
  {id:'t4',titulo:'Enviar comprovante',status:'aberta'}];
-const fixture={usuario:'teste@example.test',seq:1,config:{sc148_auto:'Não',sc148_prefs:'{"duration":30,"buffer":15}'},tarefas:tasks,eventos:slots,habitos:[{id:'h1',nome:'Leitura',dias:'0,1,2,3,4,5,6',ativo:'Sim'}],metas:[{id:'m1',titulo:'Ler 2 livros',progresso:40,status:'ativa'}],notas:[]};
+const fixture={usuario:'teste@example.test',seq:1,config:{sc148_auto:'Não',sc148_prefs:'{"duration":30,"buffer":15}'},tarefas:tasks,eventos:slots,habitos:[{id:'h1',nome:'Leitura',dias:'0,1,2,3,4,5,6',ativo:'Sim'},{id:'h2',nome:'Alongamento',dias:'1,3,5',ativo:'Sim'}],registros:[{id:'h2-old',habito_id:'h2',data:'2026-11-16'}],metas:[{id:'m1',titulo:'Ler 2 livros',progresso:40,status:'ativa'}],notas:[]};
 async function open(browser,width,height,theme){
  const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor:1,serviceWorkers:'block'});
  const page=await ctx.newPage();page.setDefaultTimeout(6500);
@@ -65,11 +65,43 @@ async function open(browser,width,height,theme){
      assert(status.overflow<=width+2,theme+' '+width+' overflow '+JSON.stringify(status));
      assert(status.right<=width+1&&status.left>=0&&status.ordered,JSON.stringify(status));assert.equal(status.side,false);assert.equal(status.old,false);
      assert.deepEqual([status.desktop,status.mobile,status.topTabs,status.bottomTabs],[width>=960,width<960,4,4]);assert.equal(status.completed,false);assert.match(status.next,/Treino/);
+     if(width===320){
+      await page.locator('details[data-sc191-fold="habits"] summary').click();
+      assert(await page.getByRole('combobox',{name:'Escolher hábito'}).isVisible());
+      assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+2);
+     }
      if(theme==='minimal'&&width===390){
       await page.screenshot({path:path.join(artifact,'aura-dashboard-android.png')});
       await page.locator('.sc191-completed summary').click();
       assert(await page.getByRole('button',{name:'Leitura para revisão',exact:true}).isVisible());
       await page.locator('.sc191-completed summary').click();
+      await page.locator('details[data-sc191-fold="habits"] summary').click();
+      await page.getByRole('combobox',{name:'Escolher hábito'}).selectOption('h2');
+      const habit=page.locator('.sc192-habit[data-habit-id="h2"]');
+      const mon=habit.locator('[data-habit-day="2026-11-16"]');
+      const sat=habit.locator('[data-habit-day="2026-11-21"]');
+      assert.equal(await mon.getAttribute('data-state'),'realizado');
+      assert.equal(await sat.getAttribute('data-state'),'sem_registro');
+      await sat.click();
+      await page.locator('#sc192-habit-dialog').waitFor();
+      assert.match(await page.locator('#sc192-habit-dialog').innerText(),/Alongamento/);
+      await page.screenshot({path:path.join(artifact,'aura-dashboard-habito-registro.png'),animations:'disabled'});
+      await page.getByRole('button',{name:'Não realizado',exact:true}).click();
+      await page.waitForFunction(()=>SC120.habitOccurrence('h2','2026-11-21')==='nao_realizado');
+      assert.equal(await mon.getAttribute('data-state'),'realizado');
+      assert.equal(await sat.getAttribute('data-state'),'nao_realizado');
+      await habit.screenshot({path:path.join(artifact,'aura-dashboard-habitos.png'),animations:'disabled'});
+      await mon.click();
+      await page.getByRole('button',{name:'Não realizado',exact:true}).click();
+      await page.waitForFunction(()=>SC120.habitOccurrence('h2','2026-11-16')==='nao_realizado');
+      assert.equal(await page.evaluate(()=>habitoFeito('h2','2026-11-16')),false);
+      await mon.click();
+      await page.getByRole('button',{name:'Realizado',exact:true}).click();
+      await page.waitForFunction(()=>habitoFeito('h2','2026-11-16'));
+      await sat.click();
+      await page.getByRole('button',{name:'Sem registro',exact:true}).click();
+      assert.equal(await sat.getAttribute('data-state'),'sem_registro');
+      await page.locator('details[data-sc191-fold="habits"] summary').click();
       await page.getByRole('button',{name:'Próximo dia',exact:true}).click();
       assert.equal(await page.evaluate(()=>SC190Dashboard.getDay()),tomorrow);
       await page.getByRole('button',{name:'Voltar a hoje',exact:true}).click();

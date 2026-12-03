@@ -484,3 +484,70 @@ for(const [kind, button, table, clock] of [
  assert.equal(saved()?.lembrete,'15');
  assert.equal(saved()?.[clock],'14:00');
 });
+
+test('cartão Hoje alterna hábitos ativos e grava realizado ou não realizado em dias anteriores',async t=>{
+ const old='2026-11-16',another='2026-11-17';
+ const {w,d,q,click}=await app(t,{habitos:[{id:'h1',nome:'Leitura',ativo:'Sim',dias:'5'},{id:'h2',nome:'Treino',ativo:'Sim',dias:'1'},{id:'h3',nome:'Inativo',ativo:'Não',dias:'0,1,2,3,4,5,6'}],
+  registros:[{id:'r1',habito_id:'h2',data:old},{id:'r2',habito_id:'h1',data:old}],
+  config:{sc148_auto:'Não',sc_habito_ocorrencia_h2:JSON.stringify({[another]:'pausa'})}});
+ w.eval(readFileSync('sc-contexto.js','utf8'));
+ w.eval(readFileSync('sc-aura-dashboard.js','utf8'));
+ w.irPara('hoje');
+ const fold=q('[data-sc191-fold="habits"]');
+ fold.open=true;
+ const select=q('#sc192-habit-picker');
+ assert.deepEqual(Array.from(select.options,o=>o.value),['h1','h2']);
+ assert.equal(select.value,'h1');
+ select.value='h2';select.dispatchEvent(new w.Event('change',{bubbles:true}));
+ assert.equal(q('#sc192-habit-picker').value,'h2');
+ assert(q('[data-sc191-fold="habits"]').open);
+ assert.equal(q('[data-habit-id]').dataset.habitId,'h2');
+ const day=()=>q('#sc190-dashboard [data-habit-day="'+old+'"]');
+ assert.equal(day().dataset.state,'realizado');
+ assert.equal(w.lerFila().length,0);
+ day().click();
+ assert.match(q('#sc192-habit-dialog').textContent,/Treino/);
+ assert.equal(w.lerFila().length,0);
+ click('#sc192-habit-dialog [data-value="nao_realizado"]');
+ assert.equal(day().dataset.state,'nao_realizado');
+ assert.equal(d.activeElement,day());
+ assert(!w.habitoFeito('h2',old));
+ assert(w.habitoFeito('h1',old));
+ assert.equal(w.SC120.habitOccurrence('h2',another),'pausa');
+ const pending=w.lerFila();assert.equal(pending.length,2);
+ assert.equal(pending[0].sc120_group,pending[1].sc120_group);
+ assert.deepEqual(Array.from(pending,c=>c.tipo).sort(),['MARCAR_HABITO','SALVAR_CONFIG']);
+ assert.match(w.SCContexto.habit('h2'),/Não realizado/);
+ day().click();
+ click('#sc192-habit-dialog [data-value="realizado"]');
+ assert.equal(day().dataset.state,'realizado');assert(w.habitoFeito('h2',old));
+ assert.equal(w.D.config[w.SC120.habitDayKey('h2',old)],'');
+ day().click();
+ click('#sc192-habit-dialog [data-value="sem_registro"]');
+ assert.equal(day().dataset.state,'sem_registro');
+ assert(w.habitoFeito('h1',old));
+ assert(!w.habitoFeito('h2',old));
+ assert.equal(w.SC120.habitOccurrence('h2',another),'pausa');
+});
+
+test('resultados explícitos não alteram dias futuros ou o histórico quando a gravação local falha',async t=>{
+ const day='2026-11-20',before='2026-11-18';
+ const {w}=await app(t,{habitos:[{id:'h1',nome:'Leitura',ativo:'Sim',dias:'0,1,2,3,4,5,6'}],
+  registros:[{id:'r1',habito_id:'h1',data:day}]});
+ assert.throws(()=>w.SC120.recordHabitOccurrence('h1','2026-11-21','realizado'),/futuro/);
+ assert.equal(w.lerFila().length,0);
+ const setter=w.Storage.prototype.setItem;
+ w.Storage.prototype.setItem=function(k,v){if(k.startsWith('sc166_lote:'))throw Error('sem espaço');return setter.call(this,k,v);};
+ assert.throws(()=>w.SC120.recordHabitOccurrence('h1',day,'nao_realizado'),/guardar/);
+ assert.equal(w.SC120.habitOccurrence('h1',day),'realizado');
+ assert.equal(w.lerFila().length,0);
+ w.Storage.prototype.setItem=setter;
+ w.SC120.recordHabitOccurrence('h1',before,'nao_realizado');
+ w.SC120.recordHabitOccurrence('h1',before,'nao_realizado');
+ assert.equal(w.lerFila().length,1,'Repetir o mesmo resultado não grava novamente');
+ assert.equal(w.SC120.habitOccurrence('h1',before),'nao_realizado');
+ const restored=w.lerFila();
+ w.aplicarDados({usuario:A,seq:2,sc167NotasCAS:1,config:{},tarefas:[],eventos:[],notas:[],habitos:[{id:'h1',nome:'Leitura',ativo:'Sim',dias:'0,1,2,3,4,5,6'}],registros:[{id:'r1',habito_id:'h1',data:day}]});
+ assert.equal(w.lerFila().length,restored.length);
+ assert.equal(w.SC120.habitOccurrence('h1',before),'nao_realizado','O estado distingue ausência e não realizado após reaplicar os dados do servidor');
+});

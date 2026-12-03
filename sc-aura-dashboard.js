@@ -3,7 +3,7 @@
 (function(){
 'use strict';
 const key='sc190-dashboard';
-let day='',filter='all',rendering=false,initialized=false, selected=null;
+let day='',filter='all',rendering=false,initialized=false, selected=null, selectedHabit='';
 const wide=()=>window.matchMedia?.('(min-width: 960px)').matches===true;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -189,19 +189,51 @@ function pageNav(){
     [['hoje','Hoje','M3 11 12 4l9 7v9h-6v-6H9v6H3z'],['agenda','Agenda','M4 6h16v14H4zM4 10h16M8 4v4m8-4v4'],['organizar','Organizar','m3 8 9-5 9 5-9 5zm0 4 9 5 9-5M3 16l9 5 9-5'],['biblioteca','Biblioteca','M12 5v16M12 5C9 3 6 3 3 4v16c3-1 6-1 9 1 3-2 6-2 9-1V4c-3-1-6-1-9 1Z']].map(([r,n,i])=>
       '<button type="button" data-sc126-route="'+r+'" aria-current="'+(r===route?'page':'false')+'"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+i+'"/></svg>'+n+'</button>').join('')+'</nav>';
 }
+const habitStates={
+ realizado:['Realizado','✓'],nao_realizado:['Não realizado','×'],curta:['Sessão curta','·'],pausa:['Pausa planejada','Ⅱ'],sem_registro:['Sem registro','']
+};
+const activeHabits=()=>rows('habitos').filter(h=>h.ativo!=='Não');
+const habitState=(id,d)=>window.SC120?.habitOccurrence?.(id,d)||(habitDone(id,d)?'realizado':'sem_registro');
 function habitsPanel(m){
-  const habit=m.habits[0]||rows('habitos').find(h=>h.ativo!=='Não');
-  if(!habit)return '<section class="sc190-card sc190-habits"><div class="sc190-cardhead"><h2><span class="sc190-heading-icon">♧</span> Hábitos</h2></div><div class="sc190-empty">Nenhum hábito cadastrado.</div>'+button('+ Criar hábito','habits')+'</section>';
-  const days=Array.from({length:7},(_,i)=>addDays(m.d,i-6));
+  const available=activeHabits();
+  const habit=available.find(h=>String(h.id)===selectedHabit)||m.habits[0]||available[0];
+  if(!habit)return '<section class="sc190-card sc190-habits"><p class="sc190-empty">Nenhum hábito ativo.</p>'+button('+ Criar hábito','habits')+'</section>';
+  const days=Array.from({length:7},(_,i)=>addDays(m.d,i-6)),today=currentDay();
   const streak=typeof sequencia==='function'?sequencia(habit):0;
-  return '<section class="sc190-card sc190-habits" data-habit-id="'+esc(habit.id)+'" data-streak="'+esc(streak)+'"><div class="sc190-cardhead"><h2><span class="sc190-heading-icon">♧</span> Hábitos</h2>'+
-    '<span class="sc190-streak">'+esc(habit.nome)+(streak?' · '+streak+' dias':'')+'</span></div>'+
-    '<div class="sc190-habitdays">'+days.map(d=>{
-      const done=habitDone(habit.id,d),weekday=asDate(d).toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','');
-      const scheduled=String(habit.dias||'').split(',').map(x=>x.trim()).includes(String(asDate(d).getDay()));
-      const action=d===currentDay()&&scheduled?'data-sc126-habit="'+esc(habit.id)+'"':'data-sc126-open="habitos" data-id="'+esc(habit.id)+'"';
-      return '<button type="button" data-habit-day="'+esc(d)+'" class="sc190-habitday '+(done?'done':'')+'" '+action+' aria-label="'+(done?'Realizado: ':'Consultar: ')+esc(weekday)+'"><span class="sc190-habitcircle">'+(done?'✓':'')+'</span><small>'+esc(weekday)+'</small></button>';
-    }).join('')+'</div></section>';
+  const picker=available.length===1?'<strong>'+esc(habit.nome)+'</strong>':
+    '<label for="sc192-habit-picker">Hábito</label><select id="sc192-habit-picker" aria-label="Escolher hábito">'+available.map(h=>
+      '<option value="'+esc(h.id)+'"'+(String(h.id)===String(habit.id)?' selected':'')+'>'+esc(h.nome)+'</option>').join('')+'</select>';
+  return '<section class="sc190-card sc190-habits sc192-habit" data-habit-id="'+esc(habit.id)+'" data-streak="'+esc(streak)+'">'+
+    '<div class="sc192-habit-head">'+picker+(streak?'<span class="sc190-streak">'+streak+' '+(streak===1?'dia seguido':'dias seguidos')+'</span>':'')+'</div>'+
+    '<div class="sc190-habitdays" role="group" aria-label="Histórico de sete dias">'+days.map(d=>{
+      const state=habitState(habit.id,d),[label,icon]=habitStates[state]||habitStates.sem_registro;
+      const date=asDate(d),weekday=date.toLocaleDateString('pt-BR',{weekday:'short'}).replace('.','');
+      const full=date.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+      const disabled=d>today;
+      return '<button type="button" data-sc190="habit-day" data-id="'+esc(habit.id)+'" data-habit-day="'+esc(d)+'" data-state="'+esc(state)+'" class="sc190-habitday '+(state==='realizado'?'done':'')+'"'+(disabled?' disabled':'')+
+        (d===today?' aria-current="date"':'')+' aria-label="'+esc(full+' · '+(disabled?'Dia futuro':label))+'"><span class="sc190-habitcircle" aria-hidden="true">'+icon+'</span><small aria-hidden="true">'+esc(weekday)+' '+date.getDate()+'</small></button>';
+    }).join('')+'</div><p class="sc192-habit-legend"><span><b aria-hidden="true">✓</b> Realizado</span><span><b aria-hidden="true">×</b> Não realizado</span><span><b aria-hidden="true">○</b> Sem registro</span></p></section>';
+}
+function habitDay(b){
+  const id=b.dataset.id,d=b.dataset.habitDay,habit=activeHabits().find(h=>String(h.id)===id);
+  if(!habit||!d||d>currentDay()||typeof abrirModal!=='function')return;
+  const date=asDate(d).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
+  const current=habitState(id,d);
+  const choices=[['realizado','Realizado','✓'],['nao_realizado','Não realizado','×'],['sem_registro','Sem registro','○']];
+  abrirModal('Registrar hábito',
+    '<div id="sc192-habit-dialog"><h3>'+esc(habit.nome)+'</h3><p>'+esc(date)+' · <strong>'+esc((habitStates[current]||habitStates.sem_registro)[0])+'</strong></p>'+
+    '<div class="sc192-habit-choices">'+choices.map(([value,label,icon])=>
+      button('<span aria-hidden="true">'+icon+'</span> '+esc(label),'habit-set','data-id="'+esc(id)+'" data-habit-day="'+esc(d)+'" data-value="'+value+'"'+(current===value?' aria-current="true"':''),'sc192-habit-'+value)).join('')+'</div></div>');
+}
+function habitSet(b){
+  const {id,habitDay:d,value}=b.dataset;
+  try{
+    if(!window.SC120?.recordHabitOccurrence?.(id,d,value))throw Error('Não consegui guardar a alteração.');
+  }catch(err){if(typeof toast==='function')toast(err.message,true);return;}
+  if(typeof fecharModal==='function')fecharModal();
+  render();
+  [...($(key)?.querySelectorAll('[data-sc190="habit-day"]')||[])].find(x=>x.dataset.id===id&&x.dataset.habitDay===d)?.focus({preventScroll:true});
+  if(typeof toast==='function')toast(value==='sem_registro'?'Registro removido.':habitStates[value][0]+' · salvo neste aparelho.');
 }
 function goalsPanel(m){
   const chosen=m.goals.slice(0,3);
@@ -301,10 +333,11 @@ function render(){
     const action=restoreFocus?active.dataset.sc190:'';
     const value=restoreFocus?active.dataset.value:undefined;
     const id=restoreFocus?active.dataset.id:undefined;
+    const habitDate=restoreFocus?active.dataset.habitDay:undefined;
     renderDepth(node,model());
     if(restoreFocus){
       Array.from(node.querySelectorAll('button[data-sc190]'))
-        .find(b=>b.dataset.sc190===action&&b.dataset.value===value&&b.dataset.id===id)?.focus({preventScroll:true});
+        .find(b=>b.dataset.sc190===action&&b.dataset.value===value&&b.dataset.id===id&&b.dataset.habitDay===habitDate)?.focus({preventScroll:true});
     }
     document.documentElement.classList.add('sc190-premium');
     decorateSidebar();
@@ -323,13 +356,20 @@ function bind(){
       Promise.resolve().then(render);
     }
   });
+  document.addEventListener('change',e=>{
+    const select=e.target.closest('#sc192-habit-picker');if(!select||!$(key)?.contains(select))return;
+    if(!activeHabits().some(h=>String(h.id)===select.value))return;
+    selectedHabit=select.value;render();$('sc192-habit-picker')?.focus({preventScroll:true});
+  });
   document.addEventListener('click',function(e){
     const b=e.target.closest('[data-sc190]');if(!b)return;
     // Só gerencia controles próprios; criação e edição usam handlers originais.
     const act=b.dataset.sc190;
     if(!act||act==='ready')return;
     e.preventDefault();
-    if(act==='prev'){selected=null;day=addDays(day,-1);filter='all';expandedTasks=false;render();}
+    if(act==='habit-day')habitDay(b);
+    else if(act==='habit-set')habitSet(b);
+    else if(act==='prev'){selected=null;day=addDays(day,-1);filter='all';expandedTasks=false;render();}
     else if(act==='next'){selected=null;day=addDays(day,1);filter='all';expandedTasks=false;render();}
     else if(act==='today'){selected=null;day=currentDay();filter='all';expandedTasks=false;render();}
     else if(act==='filter'){filter=b.dataset.value||'all';expandedTasks=false;render();}
@@ -374,10 +414,10 @@ function bind(){
   });
   window.matchMedia?.('(min-width: 960px)').addEventListener?.('change',()=>{if(!wide()&&selected){selected=null;render();}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
-  window.addEventListener('sc166:conta-limpa',()=>{const node=$(key);if(node)delete node.dataset.depthDay;day=currentDay();filter='all';expandedTasks=false;selected=null;render();});
+  window.addEventListener('sc166:conta-limpa',()=>{const node=$(key);if(node)delete node.dataset.depthDay;day=currentDay();filter='all';expandedTasks=false;selected=null;selectedHabit='';render();});
   render();
 }
 function asideFilter(k){return document.querySelector('#sc183-sidebar [data-sc126-organize="'+k+'"]');}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
-window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-03c'};
+window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-03d'};
 })();

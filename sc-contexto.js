@@ -77,26 +77,30 @@ const habitKey=id=>'sc_habito_ocorrencia_'+id;
 function habit(id){
  const hb=get('habitos',id);if(!hb.id)return '';
  const rows=Object.entries(history(habitKey(id))).filter(([,v])=>v==='curta'||v==='pausa');
- const statuses=new Map(D.registros.filter(r=>String(r.habito_id)===String(id)).map(r=>[r.data,'Completa']));
- rows.forEach(([day,v])=>statuses.set(day,v==='curta'?'Curta':'Pausa'));
+ const statuses=window.SC120?.habitOccurrenceRecords?.(id)||D.registros.filter(r=>String(r.habito_id)===String(id)).map(r=>({day:r.data,status:'realizado'}));
+ const labels={realizado:'Completa',nao_realizado:'Não realizado',curta:'Curta',pausa:'Pausa'};
  return '<details class="sc-reg-card"><summary>Ocorrências do hábito</summary>'+
   (hb.ativo==='Não'?'':btn('Registrar sessão curta','habitSet',id,'curta')+btn('Registrar pausa planejada','habitSet',id,'pausa')+
-  (rows.some(([day])=>day===hojeISO())?btn('Remover registro de hoje','habitSet',id,''):''))+
-  [...statuses].sort(([a],[b])=>b.localeCompare(a)).slice(0,14).map(([day,state])=>line(date(day)+' · '+state)).join('')+'</details>';
+  (statuses.some(({day,status})=>day===hojeISO()&&['nao_realizado','curta','pausa'].includes(status))||rows.some(([day])=>day===hojeISO())?btn('Remover registro de hoje','habitSet',id,''):''))+
+  statuses.slice(0,14).map(({day,status})=>line(date(day)+' · '+labels[status])).join('')+'</details>';
 }
 function habitSet(id,kind){
  const hb=get('habitos',id),day=hojeISO();
  if(!hb.id||hb.ativo==='Não'||!['curta','pausa',''].includes(kind))return;
  if(habitoFeito(id,day)){toast('Hoje já tem uma prática completa. Reabra a prática antes de alterar.',true);return;}
- const key=habitKey(id),items=history(key);
+ const key=habitKey(id),items=history(key),dados={};
  if(kind)items[day]=kind;else delete items[day];
- if(salvarConfig({[key]:JSON.stringify(items)}))abrirHabito(id);
+ dados[key]=JSON.stringify(items);
+ const missKey=window.SC120?.habitDayKey?.(id,day);
+ if(missKey&&D.config[missKey]==='1')dados[missKey]='';
+ if(salvarConfig(dados))abrirHabito(id);
 }
 function habitCompleted(id,day){
- const key=habitKey(id),items=history(key);
- if(!Object.hasOwn(items,day))return;
- delete items[day];
- salvarConfig({[key]:JSON.stringify(items)});
+ const key=habitKey(id),items=history(key),dados={};
+ if(Object.hasOwn(items,day)){delete items[day];dados[key]=JSON.stringify(items);}
+ const missKey=window.SC120?.habitDayKey?.(id,day);
+ if(missKey&&D.config[missKey]==='1')dados[missKey]='';
+ if(Object.keys(dados).length)salvarConfig(dados);
 }
 function routine(id,day){
  const r=rotinaDe(id);if(!r)return '';
