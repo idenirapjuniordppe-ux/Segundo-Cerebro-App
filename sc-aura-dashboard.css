@@ -1304,7 +1304,17 @@ html.sc191-aura.sc126 #sc190-dashboard .sc190-taskname :is(strong,small){overflo
 html.sc191-aura.sc126 #sc190-dashboard .sc190-eventtitle small{font-size:.72rem}
 html.sc191-aura.sc126 #sc190-dashboard .sc190-eventtime{font-size:.71rem!important}
 html.sc191-aura.sc126 #sc190-dashboard .sc193-toolbar select{min-width:0}
-html.sc191-aura.sc126 #sc190-dashboard .sc190-day-controls{width:auto;flex-shrink:0}
+/* Data e formato ficam fora da ilustração, inclusive em telas estreitas. */
+html.sc191-aura.sc126 #sc190-dashboard .sc195-daybar{
+ display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:0 0 12px;
+}
+html.sc191-aura.sc126 #sc190-dashboard .sc195-daybar .sc190-day-controls{
+ justify-content:flex-start;min-width:0;max-width:100%;
+}
+html.sc191-aura.sc126 #sc190-dashboard .sc195-daybar .sc193-toolbar,
+html.sc191-aura.sc126 #sc190-dashboard[data-format="caderno"] .sc195-daybar .sc193-toolbar{
+ flex:0 1 auto;min-width:0;max-width:100%;margin:0 0 0 auto;
+}
 html.sc191-aura.sc126 #sc190-dashboard .sc190-hero-copy time{font-size:.77rem;overflow-wrap:anywhere}
 html.sc191-aura.sc126 #modal:has(.sc194-event-summary) #modal-caixa{
  background:var(--sc191-paper)!important;color:var(--sc191-ink)!important;

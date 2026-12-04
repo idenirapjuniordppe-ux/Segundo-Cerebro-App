@@ -112,10 +112,12 @@ const auraLamp='<svg class="sc191-lamp" viewBox="0 0 190 120" aria-hidden="true"
 function hero(m){
   const current=m.d===currentDay();
   return '<header class="sc190-hero">'+auraLamp+'<div class="sc190-hero-copy"><h1 id="sc190-day-heading">'+(current?'Hoje':'Agenda do dia')+'</h1>'+
-    '<time datetime="'+esc(m.d)+'">'+esc(asDate(m.d).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}))+'</time></div>'+
-    '<div class="sc190-day-controls">'+button('<span aria-hidden="true">‹</span>','prev','aria-label="Dia anterior"','sc190-dayarrow')+
+    '<time datetime="'+esc(m.d)+'">'+esc(asDate(m.d).toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}))+'</time></div></header>';
+}
+function dayControls(m){
+  return '<div class="sc190-day-controls" role="group" aria-label="Navegar por dia">'+button('<span aria-hidden="true">‹</span>','prev','aria-label="Dia anterior"','sc190-dayarrow')+
     button('<span aria-hidden="true">›</span>','next','aria-label="Próximo dia"','sc190-dayarrow')+
-    (!current?button('Voltar a hoje','today','','sc190-today'):'')+'</div></header>';
+    (m.d!==currentDay()?button('Voltar a hoje','today','','sc190-today'):'')+'</div>';
 }
 function miniFold(key,label,caption,content){
   return '<details class="sc190-card sc191-fold" data-sc191-fold="'+esc(key)+'"><summary><strong>'+esc(label)+'</strong><span>'+esc(caption)+'</span><span aria-hidden="true" class="sc191-fold-chevron">›</span></summary>'+content+'</details>';
@@ -407,7 +409,7 @@ function markup(m){
   const today=m.d===currentDay();
   const assist=today?(window.SCContexto?.next()||'')+(window.SCAutomacoes?.home()||''):'';
   const info=timeInfo(m);
-  const intro=hero(m)+viewControl();
+  const intro=hero(m)+'<div class="sc195-daybar">'+dayControls(m)+viewControl()+'</div>';
   if(format==='essencial')return intro+'<div class="sc190-layout'+(details?' sc191-with-detail':'')+'"><div class="sc190-left">'+essentialPanel(m,info)+'</div>'+details+'</div>';
   return intro+'<div class="sc190-layout'+(details?' sc191-with-detail':'')+'"><div class="sc190-left">'+agendaPanel(m,info)+taskPanel(m)+
     '<div class="sc191-summaries">'+miniFold('habits','Hábitos',habits+' de '+m.habits.length+' feitos',habitsPanel(m))+
@@ -605,5 +607,5 @@ function changeView(value){
 }
 function asideFilter(k){return document.querySelector('#sc183-sidebar [data-sc126-organize="'+k+'"]');}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
-window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-04a'};
+window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-04b'};
 })();

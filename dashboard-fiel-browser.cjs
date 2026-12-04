@@ -241,7 +241,7 @@ async function calendarStates(browser,artifact){
  }finally{await ctx.close();}
 }
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,headless:true,args:['--no-sandbox']});
  const artifact=path.join(root,'artefacts');fs.mkdirSync(artifact,{recursive:true});
  try{
   await agendaTouch(browser,artifact);
@@ -262,6 +262,17 @@ async function calendarStates(browser,artifact){
      assert(status.overflow<=width+2,theme+' '+width+' overflow '+JSON.stringify(status));
      assert(status.right<=width+1&&status.left>=0&&status.ordered,JSON.stringify(status));assert.equal(status.side,false);assert.equal(status.old,false);
      assert.deepEqual([status.desktop,status.mobile,status.topTabs,status.bottomTabs],[width>=960,width<960,4,4]);assert.equal(status.completed,false);assert.match(status.next,/Treino/);
+     const banner=page.locator('.sc190-hero'),daybar=page.locator('.sc195-daybar');
+     assert.equal(await banner.locator('button, select').count(),0);
+     assert.equal(await daybar.getByRole('button').count(),2);
+     assert((await daybar.boundingBox()).y>=(await banner.boundingBox()).y+(await banner.boundingBox()).height);
+     if(theme==='editorial'&&(width===320||width===1440)){
+      await daybar.getByRole('button',{name:'Próximo dia',exact:true}).click();
+      assert.equal(await page.evaluate(()=>SC190Dashboard.getDay()),tomorrow);
+      assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+2);
+      await daybar.getByRole('button',{name:'Voltar a hoje',exact:true}).click();
+      await page.screenshot({path:path.join(artifact,`banner-sem-botoes-${width}.png`),animations:'disabled'});
+     }
      if(width===320){
       await page.locator('details[data-sc191-fold="habits"] summary').click();
       assert(await page.getByRole('combobox',{name:'Escolher hábito'}).isVisible());
