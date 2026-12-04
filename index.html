@@ -2008,7 +2008,7 @@ html.sc11-active :where([role="button"]):focus-visible:not(.sc-nunca){outline:3p
 @media(prefers-reduced-motion:reduce){#toasts .sc114-toast,#modal:not(.hidden) #modal-caixa{animation:none!important}}
 html.sem-mov #toasts .sc114-toast,html.sem-mov #modal:not(.hidden) #modal-caixa{animation:none!important}
 </style><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple-touch-icon.png"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="2º Cérebro"></head><body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 min-h-screen">
-<div id="carregando" class="fixed inset-0 z-50 bg-slate-50 dark:bg-slate-900 p-4 overflow-hidden" aria-live="polite"><div class="max-w-xl mx-auto space-y-4 pt-2"><div class="esq" style="height:46px"></div><div class="esq" style="height:30px;width:60%"></div><div class="esq" style="height:150px"></div><div class="esq" style="height:110px"></div><div class="esq" style="height:110px"></div><p class="text-center text-xs text-slate-400 pt-2">Abrindo o seu 2° Cérebro…</p></div></div>
+<div id="carregando" class="fixed inset-0 z-50 bg-slate-50 dark:bg-slate-900 p-4 overflow-hidden" aria-live="polite"><div class="max-w-xl mx-auto space-y-4 pt-2"><p class="text-sm font-semibold" role="status">Carregando o 2º Cérebro…</p><div class="esq" style="height:46px"></div><div class="esq" style="height:30px;width:60%"></div><div class="esq" style="height:150px"></div><div class="esq" style="height:110px"></div><div class="esq" style="height:110px"></div><p class="text-center text-xs text-slate-400 pt-2">Abrindo o seu 2° Cérebro…</p></div></div>
 <div class="flex min-h-screen">
   <aside id="barra-lateral-oculta" style="display:none!important" class="hidden lg:flex w-60 flex-col bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700 fixed inset-y-0 left-0 p-4 z-30">
     <div class="logo-w flex items-center gap-2.5 px-2 mb-6 mt-1"><div class="w-9 h-9 rounded-xl bg-purple-700 text-white flex items-center justify-center shadow shrink-0"><i class="fa-solid fa-brain"></i></div><div class="logo-tx"><p class="font-extrabold leading-tight">2° Cérebro</p><p class="text-[11px] text-slate-400" id="lado-nome"></p></div></div>
@@ -2642,7 +2642,7 @@ var Celebracao = (function(){
       return versoes.get(x.id) === x.versao && obter('tarefas',x.id).status === 'feita';
     });
     if(!reabrir.length){ toast('Essas tarefas já foram alteradas.'); return; }
-    salvar('tarefas',reabrir.map(function(x){return {id:x.id,status:x.status};}));
+    if(!salvar('tarefas',reabrir.map(function(x){return {id:x.id,status:x.status};})))return;
     toast(reabrir.length === 1 ? 'Conclusão desfeita.' : reabrir.length + ' conclusões desfeitas.');
   }
   var conquistas = Object.create(null), filaConquistas = [];
@@ -2773,7 +2773,7 @@ var Celebracao = (function(){
     var depois = resumoDia(dia);
     var novos = marcos(dia,antes,depois);
     var n = concluidas.length, nivel = n > 1 ? 2 : 1;
-    var mensagem = n === 1 ? 'Parabéns por concluir a tarefa!' : n + ' tarefas concluídas';
+    var mensagem = n === 1 ? 'Tarefa concluída' : n + ' tarefas concluídas';
     if(novos.includes('cinco')){ nivel=2; mensagem += ' · 5 feitas hoje!'; }
     if(novos.includes('dez')){ nivel=3; mensagem += ' · 10 feitas hoje!'; }
     var total = depois.prioridades;
@@ -2802,6 +2802,7 @@ var Celebracao = (function(){
         rotulo:'Desfazer',fn:function(){desfazer(concluidas);}
       }) : null;
     if(aviso){
+      aviso.classList.add('sc194-conclusao-toast');
       aviso.setAttribute('role','status');
       if(!reduzido) aviso.classList.add('sc-celebracao','sc-celebracao-'+nivel);
       if(fechouAnel){
@@ -2987,6 +2988,51 @@ function salvarFila(cmd, remover){
   }
 }
 function sc166PrefixoLote(){return 'sc166_lote:'+sc166Escopo+':';}
+// Ordenação e horário pertencem à ação; não são recalculados ao ler o cache.
+var sc194OrdemLocal=0;
+function sc194PrepararComando(cmd){
+  sc194OrdemLocal=Math.max(sc194OrdemLocal+1,Date.now()*1024);
+  cmd.sc194_ordem=sc194OrdemLocal;
+  if(cmd.tipo==='SALVAR'&&cmd.tabela==='tarefas'){
+    [].concat(cmd.itens||[]).forEach(function(o){
+      if(o.status==='feita'&&!o.concluida_em)o.concluida_em=obter('tarefas',o.id).concluida_em||carimboLocal();
+    });
+  }
+}
+function sc194Ordem(cmd){
+  if(Number.isSafeInteger(cmd.sc194_ordem)&&cmd.sc194_ordem>0)return cmd.sc194_ordem;
+  // IDs antigos eram prefixo opcional mais a data em base 36 de 8 dígitos.
+  var text=String(cmd.cid||'').replace(/^(?:cfg|hab|ia)(?=[a-z0-9]{16}$)/,'');
+  if(!/^[a-z0-9]{16}$/.test(text))return 0;
+  var n=parseInt(text.slice(0,8),36);
+  return n>=1577836800000&&n<=Date.now()+86400000?n*1024:0;
+}
+function sc194Confirmou(cmd,r){
+  if(cmd.tipo!=='SALVAR'||!['tarefas','eventos'].includes(cmd.tabela))return true;
+  var t=cmd.tabela;
+  var states=[].concat(cmd.itens||[]).filter(function(item){
+    return t==='tarefas'?item.status==='feita'||item.status==='aberta':Object.hasOwn(item,'concluido');
+  });
+  if(!states.length)return true;
+  if(!Array.isArray(r[t]))return false;
+  return states.every(function(wanted){
+    var stored=r[t].find(function(x){return String(x.id)===String(wanted.id);});
+    if(!stored)return false;
+    return t==='eventos'?(stored.concluido==='Sim')===(wanted.concluido==='Sim'):
+      sc155Lifecycle(stored)===(wanted.status==='feita'?'done':'open');
+  });
+}
+var sc194UltimaConfirmacao=null;
+function sc194Confirmacao(cmd,r){
+  if(cmd.tipo!=='SALVAR'||cmd.tabela!=='tarefas'||r.aviso||!sc194Confirmou(cmd,r))return;
+  var current=[].concat(cmd.itens||[]).find(function(o){
+    return o.status==='feita'&&!fila.some(function(c){
+      return c.tabela==='tarefas'&&(c.ids||[]).some(id=>String(id)===String(o.id))||
+        c.tabela==='tarefas'&&[].concat(c.itens||[]).some(x=>String(x.id)===String(o.id)&&Object.hasOwn(x,'status'));
+    });
+  });
+  if(current)sc194UltimaConfirmacao={id:String(current.id),scope:sc166Escopo,at:Date.now()};
+}
 function lerFila(){
   if(!sc166Escopo)return [];
   var comandos = new Map();
@@ -3020,7 +3066,9 @@ function lerFila(){
   });}catch(_){}
   // Inclui alterações desta aba que ainda estejam apenas em memória.
   fila.forEach(function(cmd){ if(cmd.sc166_owner===sc166Escopo&&!comandos.has(cmd.cid)) comandos.set(cmd.cid, cmd); });
-  return Array.from(comandos.values());
+  var result=Array.from(comandos.values()).sort(function(a,b){return sc194Ordem(a)-sc194Ordem(b);});
+  result.forEach(function(c){sc194OrdemLocal=Math.max(sc194OrdemLocal,sc194Ordem(c));});
+  return result;
 }
 
 // Aplica o efeito de um comando no estado local. Tem de ser idempotente: roda de novo a cada resposta do servidor.
@@ -3081,6 +3129,7 @@ function enfileirarComando(cmd, exigirPersistencia){
   cmd.sc166_owner=sc166Escopo;
   if(!cmd.cid) cmd.cid = Date.now().toString(36) + Math.random().toString(36).slice(2,10);
   cmd.tentativas = 0;
+  sc194PrepararComando(cmd);
   fila.push(cmd);
   if(!salvarFila(cmd)){
     fila.pop(); pendentes = fila.length;
@@ -3183,6 +3232,11 @@ function drenarFila(){
       if(r&&r.usuario&&sc166Nome(r.usuario)!==sc166Conta){sc166LimparTela();recarregar(true);return;}
       if(!r || typeof r!=='object' || r.erro||!sc166Nome(r.usuario)){falhaGravacao(new Error(r&&r.erro ? r.erro : 'Resposta inválida do servidor; operação mantida.'));return;}
       if(cmd.sc167_note_base?.length&&r.sc167Conflito?.length){preservarConflito(r);return;}
+      if(!sc194Confirmou(cmd,r)){
+        // Não descartar uma conclusão/reabertura sem ver o estado esperado.
+        falhaGravacao({codigo:'verificacao_indisponivel',message:'A gravação ainda não foi confirmada. A alteração permanece na fila.'});
+        return;
+      }
       enviando = false; falhasSeguidas = 0; ultimoErroFila = '';
       // Conversão em duas etapas: o backend confirmou o evento; só então enfileirar a retirada da tarefa.
       if(cmd.sc166_conversao_tarefa){
@@ -3197,6 +3251,7 @@ function drenarFila(){
       fila = fila.filter(function(c){ return c.cid !== cmd.cid; }); salvarFila(cmd,true);
       if(r && r.aviso) toast(r.aviso, true); else if(r && r.info) toast(r.info);
       if(cmd.tabela==='eventos') gcalCache = {};
+      sc194Confirmacao(cmd,r);
       aplicarDados(r);          // descarta sozinho se for mais velha que a já aplicada; reaplica o que ainda está na fila
       if(window.SC151FX)SC151FX.ack(cmd,r);
       window.SCCapturaAgenda?.ack();
@@ -3218,7 +3273,7 @@ function drenarFila(){
 
 function sc166ComandoServidor(cmd){
   var payload=Object.assign({},cmd);
-  delete payload.sc166_owner;delete payload.sc166_conversao_tarefa;delete payload.sc166_conversao_evento;delete payload.sc120_group;if(!D.sc167NotasCAS)delete payload.sc167_note_base;
+  delete payload.sc166_owner;delete payload.sc166_conversao_tarefa;delete payload.sc166_conversao_evento;delete payload.sc120_group;delete payload.sc194_ordem;if(!D.sc167NotasCAS)delete payload.sc167_note_base;
   return payload;
 }
 window.addEventListener('online', function(){falhasSeguidas=0;cancelarEsperaFila();if(!sc166Confirmado)recarregar(true);else drenarFila();statusNuvem();});
@@ -13059,7 +13114,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-12-03f";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-04a";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -13416,7 +13471,7 @@ function enqueue(commands){
  if(!sc166Escopo)throw Error('Conecte a conta Google antes de gravar alterações.');
  const group=sc166PrefixoLote()+uid('ia');commands.forEach(c=>{
   if(!SC167.notePrepare(c))throw Error('O aparelho não conseguiu preservar a versão anterior da nota.');
-  c.sc120_group=group;c.sc166_owner=sc166Escopo;
+  c.sc120_group=group;c.sc166_owner=sc166Escopo;sc194PrepararComando(c);
  });
  try{localStorage.setItem(group,JSON.stringify(commands));}catch(_){throw Error('Não consegui guardar as ações neste aparelho. Sua mensagem foi mantida.');}
  const celebrations=[];
@@ -15738,9 +15793,9 @@ document.addEventListener('click',function(e){
 <script src="./sc-drive-projetos.js?v=2026-11-20d"></script>
 <link rel="stylesheet" href="./sc-botoes-compactos.css?v=2026-11-21c">
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
-<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-03f">
+<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-04a">
 <script src="./sc-automacoes.js?v=2026-11-30a"></script>
-<script src="./sc-aura-dashboard.js?v=2026-12-03f"></script>
+<script src="./sc-aura-dashboard.js?v=2026-12-04a"></script>
 <script src="./sc-registros-planner.js?v=2026-11-30a"></script>
 <script src="./sc-contexto.js?v=2026-12-03d"></script>
 <script src="./sc-captura-agenda.js?v=2026-12-03c"></script>

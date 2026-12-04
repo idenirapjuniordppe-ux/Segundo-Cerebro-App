@@ -8,7 +8,8 @@ const viewKey='sc193_hoje_formato';
 const viewNames={caderno:'Caderno editorial',relogio:'Agenda de relógio',essencial:'Modo Essencial'};
 const viewOptions=Object.keys(viewNames);
 function initialView(){try{const v=localStorage.getItem(viewKey);if(viewOptions.includes(v))return v;}catch(_){}return 'caderno';}
-let format=initialView(),clockWindow=null,clockStamp='',recentInput=0;
+let format=initialView(),clockWindow=null,clockStamp='',recentInput=0,followsToday=true;
+const calendars=new Map();
 const wide=()=>window.matchMedia?.('(min-width: 960px)').matches===true;
 const $=id=>document.getElementById(id);
 const esc=v=>String(v==null?'':v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -140,7 +141,8 @@ function taskPanel(m){
   const chosen=m.open.filter(t=>filter==='pending'||filter==='priority'&&priority(t)||filter==='all'&&!t.hora);
   return '<section class="sc190-card sc190-priorities"><div class="sc190-cardhead"><h2>A fazer</h2>'+
     '<details class="sc191-taskfilters" data-sc191-fold="filters"><summary aria-label="Filtrar tarefas">Filtros <span aria-hidden="true">⌄</span></summary><div class="sc190-filters" role="group" aria-label="Filtrar tarefas">'+filters.map(([v,t])=>button(esc(t),'filter','data-value="'+v+'" aria-pressed="'+(filter===v)+'"','sc190-chip '+(filter===v?'selected':''))).join('')+'</div></details></div>'+
-    (chosen.length?'<div class="sc190-tasklist">'+(expandedTasks?chosen:chosen.slice(0,taskPreviewSize)).map(taskRow).join('')+'</div>':'<p class="sc190-empty">Nenhuma tarefa nesta seleção.</p>')+
+    taskSyncPanel(m)+(chosen.length?'<div class="sc190-tasklist">'+(expandedTasks?chosen:chosen.slice(0,taskPreviewSize)).map(taskRow).join('')+'</div>':(m.open.length?'<p class="sc190-empty">Nenhuma tarefa nesta seleção.</p>':
+      '<div class="sc194-state"><strong>Nenhuma tarefa pendente</strong><p>Use o botão + para planejar o próximo passo.</p></div>'))+
     '<div class="sc190-cardfoot">'+(chosen.length>taskPreviewSize?button(expandedTasks?'Recolher tarefas':'Mostrar mais '+(chosen.length-taskPreviewSize),'expand-tasks','aria-expanded="'+expandedTasks+'"'):'')+
     button('Ver todas','tasks','aria-label="Ver todas as tarefas"')+button('+ Nova tarefa','new-task')+'</div>'+
     (m.done.length?'<details class="sc191-fold sc191-completed" data-sc191-fold="done"><summary><strong>Concluídas ('+m.done.length+')</strong><span aria-hidden="true" class="sc191-fold-chevron">›</span></summary><div class="sc190-tasklist">'+m.done.map(taskRow).join('')+'</div></details>':'')+'</section>';
@@ -156,7 +158,7 @@ function timeInfo(m){
   const clock=new Date(),now=clock.getHours()*60+clock.getMinutes(),today=m.d===currentDay();
   const list=m.agenda.filter(x=>minute(x.inicio)!==null&&!(x.feito||lifecycle(x)==='done')).sort((a,b)=>minute(a.inicio)-minute(b.inicio));
   const next=today?list.find(x=>minute(x.inicio)>=now):list[0];
-  return {now,today,list,next};
+  return {now,today,list,next,calendar:calendarState(m.d)};
 }
 const timeStamp=()=>{const n=new Date();return currentDay()+' '+n.getHours()+':'+n.getMinutes();};
 function viewControl(){
@@ -182,7 +184,72 @@ function diaryList(m,info,visible){
   return '<div class="sc190-timeline">'+visible.map((e,i)=>
     (i===cut?nowLine(info.now):'')+agendaRow(e,m,info)).join('')+(info.today&&cut<0?nowLine(info.now):'')+'</div>';
 }
-function emptyAgenda(){return '<p class="sc190-empty">Sem compromissos pendentes com horário.</p>';}
+function emptyAgenda(info){
+  if(info.calendar!=='ready')return '';
+  return '<div class="sc194-state"><strong>Nenhum compromisso pendente com horário</strong>'+
+    '<p>Os horários aparecem aqui quando você adicionar um compromisso.</p>'+
+    button('+ Novo compromisso','new-event','','sc194-state-action')+'</div>';
+}
+function calendarState(d){
+  if(data().config?.google_agenda!=='Sim')return 'ready';
+  if(window.SC167?.calendarFresh(d))return 'ready';
+  if(navigator.onLine===false)return 'offline';
+  return calendars.get(d)?.state==='error'?'error':'loading';
+}
+function calendarBanner(info){
+  if(info.calendar==='ready')return '';
+  const [title,body]={
+    loading:['Carregando agenda','Buscando os compromissos do Google.'],
+    offline:['Google Agenda indisponível','Sem conexão. Os compromissos do aparelho continuam visíveis.'],
+    error:['Não foi possível atualizar a agenda','Os compromissos do aparelho continuam visíveis.']
+  }[info.calendar];
+  return '<div class="sc194-state sc194-calendar-state" role="status"><strong>'+title+'</strong><p>'+body+'</p>'+
+    (info.calendar==='error'?button('Tentar novamente','calendar-retry','','sc194-state-action'):'')+'</div>';
+}
+function requestCalendar(d,force=false){
+  if(data().config?.google_agenda!=='Sim'||navigator.onLine===false||!window.SC167?.calendar||
+     typeof sc166Confirmado!=='undefined'&&!sc166Confirmado)return;
+  const prev=calendars.get(d);
+  if(!force&&(window.SC167?.calendarFresh(d)||prev?.state==='loading'||prev&&Date.now()-prev.at<15000))return;
+  const run={state:'loading',at:Date.now()};calendars.set(d,run);
+  if(calendars.size>24)calendars.delete(calendars.keys().next().value);
+  const timeout=window.setTimeout(()=>{if(calendars.get(d)===run&&run.state==='loading'){run.state='error';if(day===d)render();}},9000);
+  function finish(ok){
+    window.clearTimeout(timeout);
+    if(calendars.get(d)!==run)return;
+    run.state=ok?'done':'error';run.at=Date.now();
+    if(d===day)render();
+  }
+  Promise.resolve().then(()=>window.SC167.calendar(d,d,force)).then(finish,()=>finish(false));
+}
+function taskSyncPanel(m){
+  const recent=typeof sc194UltimaConfirmacao==='object'?sc194UltimaConfirmacao:null;
+  const queued=typeof fila!=='undefined'&&Array.isArray(fila)?fila:[];
+  const pending=m.done.find(t=>queued.some(c=>c.tipo==='SALVAR'&&c.tabela==='tarefas'&&
+    [].concat(c.itens||[]).some(o=>String(o.id)===String(t.id)&&o.status==='feita')));
+  if(pending){
+    const offline=navigator.onLine===false;
+    return '<div class="sc194-state sc194-pending" role="status"><strong>'+(offline?'Sem conexão':'Sincronização pendente')+'</strong>'+
+      '<p>“'+esc(name(pending))+'” foi salva neste aparelho. A confirmação do servidor ainda está pendente.</p></div>';
+  }
+  const synced=recent&&typeof sc166Escopo==='string'&&recent.scope===sc166Escopo&&Date.now()-recent.at<12000?
+    m.done.find(t=>String(t.id)===recent.id):null;
+  return synced?'<div class="sc194-state sc194-confirmed" role="status"><strong>✓ Sincronizado</strong><p>O servidor confirmou a conclusão de “'+esc(name(synced))+'”.</p></div>':'';
+}
+function openEventSummary(e,m){
+  if(typeof abrirModal!=='function'){if(typeof abrirEvento==='function')abrirEvento(e.id);return;}
+  const f=[['Dia',asDate(m.d).toLocaleDateString('pt-BR',{day:'numeric',month:'long'})],
+    ['Horário',[hour(e.inicio),hour(e.fim)].filter(Boolean).join(' às ')],['Local',e.local],
+    ['Lembrete',e.lembrete==='0'?'No horário':Number(e.lembrete)>0?Number(e.lembrete)+' min antes':'']].filter(x=>x[1]);
+  const info=timeInfo(m);
+  const mins=minute(e.inicio)-info.now;
+  const hint=info.today&&String(info.next?.id)===String(e.id)?
+    ('Próximo compromisso'+(mins>0&&mins<=180?' · em '+mins+' min':'')):'Compromisso';
+  abrirModal(esc(name(e)),'<div class="sc194-event-summary"><p>'+esc(hint)+'</p><dl>'+f.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join('')+'</dl></div>',
+    button('Reprogramar','summary-edit','data-id="'+esc(e.id)+'"','sc194-summary-secondary')+
+    '<button type="button" class="sc194-summary-primary" data-sc152-complete="'+esc(e.id)+'" data-wanted="true">Concluir</button>');
+}
+
 const segment=180,scale=1.38,offset=13;
 function clockRange(info){
   const anchor=info.today?info.now:info.list.length?minute(info.list[0].inicio):540;
@@ -207,7 +274,7 @@ function clockModel(info,start){
   // não tem um bloco em andamento nem outro sem fim que possa ocupá-lo.
   const minutesToNext=info.next?minute(info.next.inicio)-info.now:0;
   const lastBefore=info.list.filter(e=>minute(e.inicio)<info.now);
-  const free=info.today&&info.now>=start&&info.now<end&&minutesToNext>=25&&info.now+minutesToNext<=end&&
+  const free=info.calendar==='ready'&&info.today&&info.now>=start&&info.now<end&&minutesToNext>=25&&info.now+minutesToNext<=end&&
     !lastBefore.some(e=>minute(e.fim)===null||minute(e.fim)<=minute(e.inicio)||minute(e.fim)>info.now)?minutesToNext:0;
   return {blocks,lanes:lanes.length,free,end,displayed};
 }
@@ -223,20 +290,20 @@ function clockAgenda(m,info){
   const height=Math.ceil(Math.max(offset+segment*scale+15,...blocks.map(g=>g.top+g.height+4)));
   return range+'<div class="sc190-timeline sc193-clock" style="--sc193-clock-height:'+height+'px;--sc193-lanes:'+Math.max(lanes,1)+'">'+
     rules+gap+rows+(info.today&&info.now>=start&&info.now<end?nowLine(info.now,offset+(info.now-start)*scale):'')+
-    (!blocks.length?'<p class="sc193-empty-clock">Nenhum item nesta faixa.</p>':'')+'</div>';
+    (!blocks.length&&info.calendar==='ready'?'<p class="sc193-empty-clock">Nenhum item nesta faixa.</p>':'')+'</div>';
 }
 function agendaPanel(m,info){
   const visible=info.list.slice(0,4);
   if(info.next&&!visible.includes(info.next))visible.splice(3,1,info.next);
   return '<section class="sc190-card sc190-agenda"><div class="sc190-cardhead"><h2>'+(format==='relogio'?'Agenda de relógio':'Agenda do dia')+'</h2>'+button('Ver dia ›','calendar')+'</div>'+
-    (format==='relogio'?clockAgenda(m,info):visible.length?diaryList(m,info,visible):emptyAgenda())+'</section>';
+    calendarBanner(info)+(format==='relogio'?clockAgenda(m,info):visible.length?diaryList(m,info,visible):emptyAgenda(info))+'</section>';
 }
 function essentialPanel(m,info){
   const p=m.open.find(priority),first=info.next;
   const important=p?taskRow(p):'<p class="sc190-empty">Nenhuma prioridade escolhida para este dia.</p>';
   return '<section class="sc190-card sc190-agenda sc193-ess-next"><div class="sc190-cardhead"><h2>Próximo compromisso</h2></div>'+
-    (first?'<div class="sc190-timeline">'+agendaRow(first,m,info)+'</div>':'<p class="sc190-empty">Nenhum próximo compromisso.</p>')+'</section>'+
-    '<section class="sc190-card sc190-priorities"><div class="sc190-cardhead"><h2>Prioridade</h2></div>'+important+'</section>'+
+    (first?'<div class="sc190-timeline">'+agendaRow(first,m,info)+'</div>':calendarBanner(info)||'<p class="sc190-empty">Nenhum próximo compromisso.</p>')+'</section>'+
+    '<section class="sc190-card sc190-priorities"><div class="sc190-cardhead"><h2>Prioridade</h2></div>'+taskSyncPanel(m)+important+'</section>'+
     '<section class="sc190-card sc193-ess-habit"><div class="sc190-cardhead"><h2>Hábito escolhido</h2></div>'+habitsPanel(m)+'</section>'+
     button('Ver dia completo ›','full-day','','sc193-full-day');
 }
@@ -412,7 +479,8 @@ function render(){
   const home=$('v-hoje');if(!home)return;
   rendering=true;
   try{
-    if(!day)day=currentDay();
+    if(!day||followsToday&&day!==currentDay()){day=currentDay();clockWindow=null;selected=null;}
+    requestCalendar(day);
     let node=$(key);
     if(!node){node=document.createElement('section');node.id=key;node.className='sc190-dashboard';node.setAttribute('aria-label','Painel de organização do dia');home.prepend(node);}
     node.dataset.format=format;
@@ -461,9 +529,9 @@ function bind(){
     e.preventDefault();
     if(act==='habit-day')habitDay(b);
     else if(act==='habit-set')habitSet(b);
-    else if(act==='prev'){selected=null;clockWindow=null;day=addDays(day,-1);filter='all';expandedTasks=false;render();}
-    else if(act==='next'){selected=null;clockWindow=null;day=addDays(day,1);filter='all';expandedTasks=false;render();}
-    else if(act==='today'){selected=null;clockWindow=null;day=currentDay();filter='all';expandedTasks=false;render();}
+    else if(act==='prev'){selected=null;clockWindow=null;day=addDays(day,-1);followsToday=day===currentDay();filter='all';expandedTasks=false;render();}
+    else if(act==='next'){selected=null;clockWindow=null;day=addDays(day,1);followsToday=day===currentDay();filter='all';expandedTasks=false;render();}
+    else if(act==='today'){selected=null;clockWindow=null;day=currentDay();followsToday=true;filter='all';expandedTasks=false;render();}
     else if(act==='full-day'){changeView('caderno');}
     else if(act==='clock-prev'||act==='clock-next'){
       clockWindow=Math.min(1440-segment,Math.max(0,clockRange(timeInfo(model()))+(act==='clock-prev'?-segment:segment)));
@@ -473,6 +541,9 @@ function bind(){
     else if(act==='week'||act==='month'||act==='calendar'){openDay(act==='week'?'semana':act==='month'?'mes':'dia');}
     else if(act==='expand-tasks'){expandedTasks=!expandedTasks;render();}
     else if(act==='tasks'){if(window.SC126?.openTasks)SC126.openTasks();else nav('tarefas');}
+    else if(act==='calendar-retry'){requestCalendar(day,true);render();}
+    else if(act==='new-event'&&typeof abrirEvento==='function')abrirEvento({data:day});
+    else if(act==='summary-edit'&&typeof abrirEvento==='function')abrirEvento(b.dataset.id);
     else if(act==='new-task'&&typeof abrirTarefa==='function')abrirTarefa({data:day||currentDay()});
     else if(act==='projects'||act==='goals'||act==='habits'){const k=act==='projects'?'projetos':act==='goals'?'metas':'habitos';const target=asideFilter(k);if(target)target.click();else nav('organizar');}
     else if(act==='finance'){const target=asideFilter('financas');if(target)target.click();else nav('organizar');}
@@ -501,7 +572,10 @@ function bind(){
         selected={type,id};render();$('sc191-detail-title')?.focus({preventScroll:true});return;
       }
       if(type==='tarefa'&&typeof abrirTarefa==='function')abrirTarefa(id);
-      else if(type==='evento'&&id&&typeof abrirEvento==='function')abrirEvento(id);
+      else if(type==='evento'&&id&&typeof abrirEvento==='function'){
+        const rec=rows('eventos').find(e=>String(e.id)===id);
+        if(rec)openEventSummary(rec,model());else abrirEvento(id);
+      }
       else if(type==='rotina'&&typeof abrirRotina==='function'){
         const occurrence=actualAgenda(day).find(x=>x.tipo===type&&x.id===id);
         if(occurrence)abrirRotina(occurrence.ri,occurrence.dia,occurrence.origemRotina);
@@ -512,13 +586,15 @@ function bind(){
   document.addEventListener('pointerdown',e=>{if(e.target.closest?.('#'+key))recentInput=Date.now();},{capture:true,passive:true});
   // Não troca o conteúdo embaixo do dedo, de um controle focado ou de um diálogo aberto.
   window.setInterval(()=>{
-    if(document.hidden||day!==currentDay()||timeStamp()===clockStamp||Date.now()-recentInput<1500||
+    if(document.hidden||!followsToday||timeStamp()===clockStamp||Date.now()-recentInput<1500||
        $(key)?.contains(document.activeElement)||$('modal')&&!$('modal').classList.contains('hidden'))return;
     render();
   },12000);
   window.matchMedia?.('(min-width: 960px)').addEventListener?.('change',()=>{if(!wide()&&selected){selected=null;render();}});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
-  window.addEventListener('sc166:conta-limpa',()=>{const node=$(key);if(node)delete node.dataset.depthDay;day=currentDay();clockWindow=null;filter='all';expandedTasks=false;selected=null;selectedHabit='';render();});
+  window.addEventListener('online',()=>render());
+  window.addEventListener('offline',()=>render());
+  window.addEventListener('sc166:conta-limpa',()=>{const node=$(key);if(node)delete node.dataset.depthDay;day=currentDay();followsToday=true;calendars.clear();clockWindow=null;filter='all';expandedTasks=false;selected=null;selectedHabit='';render();});
   render();
 }
 function changeView(value){
@@ -529,5 +605,5 @@ function changeView(value){
 }
 function asideFilter(k){return document.querySelector('#sc183-sidebar [data-sc126-organize="'+k+'"]');}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
-window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-03f'};
+window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-04a'};
 })();

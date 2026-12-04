@@ -39,11 +39,11 @@ function setup(){
   return {dom,w};
 }
 test('HTML inclui arquivos de estrutura real e service worker os instala offline',()=>{
-  assert.match(html,/sc-aura-dashboard\.css\?v=2026-12-03f/);
-  assert.match(html,/sc-aura-dashboard\.js\?v=2026-12-03f/);
+  assert.match(html,/sc-aura-dashboard\.css\?v=2026-12-04a/);
+  assert.match(html,/sc-aura-dashboard\.js\?v=2026-12-04a/);
   assert.match(sw,/premium-dashboard-fiel-20261122b/);
-  assert.match(sw,/sc-aura-dashboard\.css\?v=2026-12-03f/);
-  assert.match(sw,/sc-aura-dashboard\.js\?v=2026-12-03f/);
+  assert.match(sw,/sc-aura-dashboard\.css\?v=2026-12-04a/);
+  assert.match(sw,/sc-aura-dashboard\.js\?v=2026-12-04a/);
   assert.match(sw,/const VERSION='2026-11-20d';/);
 });
 test('Código e CSS são legíveis e não alteram dados automaticamente',()=>{
@@ -263,4 +263,34 @@ test('Relógio não inventa janela livre e não sobrepõe blocos quando a agenda
   assert(q('.sc193-clock-note'));
   assert.equal(w.document.querySelectorAll('.sc190-event').length,3);
   assert(!q('.sc193-gap'));
+});
+
+test('Hoje avança à meia-noite somente quando segue o dia atual',t=>{
+  const {dom,w}=setup();t.after(()=>dom.window.close());
+  let current='2026-11-21';w.hojeISO=()=>current;
+  current='2026-11-22';w.document.dispatchEvent(new w.Event('visibilitychange'));
+  assert.equal(w.SC190Dashboard.getDay(),'2026-11-22');
+  w.document.querySelector('[data-sc190="prev"]').click();
+  current='2026-11-23';w.document.dispatchEvent(new w.Event('visibilitychange'));
+  assert.equal(w.SC190Dashboard.getDay(),'2026-11-21');
+  w.document.querySelector('[data-sc190="today"]').click();
+  assert.equal(w.SC190Dashboard.getDay(),'2026-11-23');
+});
+
+test('Agenda não anuncia janela livre enquanto o Google Agenda não está verificado',t=>{
+  const {dom,w}=setup();t.after(()=>dom.window.close());
+  const q=s=>w.document.querySelector(s),Base=w.Date;
+  w.Date=class extends Base{constructor(...a){super(...(a.length?a:[2026,10,21,10,5]))}};
+  w.D.config.google_agenda='Sim';
+  w.SC167={calendarFresh:()=>false};
+  w.itensDoDia=()=>[
+    {tipo:'evento',id:'a',titulo:'Primeiro',inicio:'09:00',fim:'09:40'},
+    {tipo:'evento',id:'b',titulo:'Próximo',inicio:'10:30',fim:'11:15'}];
+  const picker=q('#sc193-view');picker.value='relogio';picker.dispatchEvent(new w.Event('change',{bubbles:true}));
+  assert(q('.sc194-calendar-state').textContent.includes('Carregando agenda'));
+  assert(!q('.sc193-gap'));
+  w.SC167.calendarFresh=()=>true;
+  w.SC190Dashboard.render();
+  assert(!q('.sc194-calendar-state'));
+  assert.equal(q('.sc193-gap').textContent,'25 min livres na agenda');
 });

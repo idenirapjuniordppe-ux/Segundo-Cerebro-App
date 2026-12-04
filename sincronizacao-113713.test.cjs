@@ -812,3 +812,48 @@ test('voltar ao app busca as mudanças do outro aparelho sem competir com uma ed
   assert.equal(w.D.tarefas[0].titulo,'Editada aqui');
   assert.equal(w.lerFila().length,1);
 });
+
+test('reabrir offline conserva a ordem entre uma marcação do Caderno e a desmarcação no histórico',t=>{
+ const {w,online}=app(t,new Date(2026,11,4,9,0));online(false);
+ const d='2026-12-04',h={id:'h',nome:'Leitura',ativo:'Sim',dias:'0,1,2,3,4,5,6'};
+ const frozen=()=>snapshot(A,{habitos:[h],registros:[]});
+ w.aplicarDados(frozen());
+ w.SC120.recordHabitOccurrence('h',d,'realizado');
+ w.marcarHabito('h',d);
+ assert.equal(w.SC120.habitOccurrence('h',d),'sem_registro');
+ w.fila=[];
+ const restored=w.lerFila();
+ assert.deepEqual(Array.from(restored,c=>c.feito),[true,false]);
+ w.fila=restored;w.aplicarDados(frozen());
+ assert.equal(w.SC120.habitOccurrence('h',d),'sem_registro');
+});
+
+test('ação offline preserva o horário de conclusão ao ser reaplicada no dia seguinte',t=>{
+ const {w,online}=app(t);online(false);
+ const R=w.Date;let at=new R(2026,11,4,23,54).getTime();
+ w.Date=class extends R{constructor(...a){super(...(a.length?a:[at]));}static now(){return at;}};
+ const snap=()=>snapshot(A,{tarefas:[{id:'t',titulo:'Estudo',status:'aberta',data:'2026-12-04'}]});
+ w.aplicarDados(snap());w.alternarTarefa('t',true);
+ assert.equal(w.fila[0].itens[0].concluida_em,'04/12/2026 23:54');
+ at=new R(2026,11,5,8,5).getTime();
+ w.fila=[];w.aplicarDados(snap());
+ assert.equal(w.D.tarefas[0].concluida_em,'04/12/2026 23:54');
+});
+
+test('resposta incompleta não confirma conclusão nem perde a fila; nova tentativa preserva CID',t=>{
+ const {w,sent}=app(t);
+ const task={id:'t',titulo:'Estudo',status:'aberta'};
+ w.aplicarDados(snapshot(A,{tarefas:[task]}));
+ w.alternarTarefa('t',true);
+ const pending=sent[0];
+ pending.ok(snapshot(A,{seq:2,tarefas:[task]}));
+ assert.equal(w.D.tarefas[0].status,'feita');
+ assert.equal(w.lerFila()[0].cid,pending.cmd.cid);
+ assert.equal(w.sc194UltimaConfirmacao,null);
+ w.cancelarEsperaFila();w.drenarFila();
+ assert.equal(sent[1].cmd.cid,pending.cmd.cid);
+ assert.equal(sent[1].cmd.sc194_ordem,undefined);
+ sent[1].ok(snapshot(A,{seq:3,tarefas:[{...task,status:'feita',concluida_em:sent[1].cmd.itens[0].concluida_em}]}));
+ assert.equal(w.lerFila().length,0);
+ assert.equal(w.sc194UltimaConfirmacao.id,'t');
+});
