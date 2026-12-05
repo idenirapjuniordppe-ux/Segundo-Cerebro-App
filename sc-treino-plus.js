@@ -11,7 +11,7 @@ function normalize(kind,v){
   if(!name||!Array.isArray(v?.items)||!v.items.length||v.items.length>30)throw Error('Informe uma ficha e até 30 exercícios.');
   const items=v.items.map(x=>{
    const name=title(x.name),type=types.includes(x.type)?x.type:'',rest=K.number(x.rest,0,900,true);
-   const count=K.number(x.sets,1,16,true),reps=K.number(x.reps,1,500,true),warm=K.number(x.warm??0,0,5,true);
+   const count=K.seriesCount(x.sets,16),reps=K.number(x.reps,1,500,true),warm=K.number(x.warm??0,0,5,true);
    if(!name||!type||rest===null||type==='strength'&&(!count||!reps||warm===null))throw Error('Confira nomes, séries, repetições, aquecimento e descanso (0 a 900 s).');
    if(type==='cardio')return {name,type,rest,sport:sports.includes(x.sport)?x.sport:'outro'};
    return {name,type,sets:count,reps,rest,warm};
@@ -73,12 +73,14 @@ function addExercise(d,input){
   {...item,series:Array.from({length:item.sets},()=>({tag:'work',status:'todo',reps:'',kg:''}))};
  return {...d,originalPlanned:planned,focus:d.items.length,items:[...d.items,extra]};
 }
-function addSet(d,i){
- const item=d.items[i];
+function addSet(d,i,quantity=1){
+ const item=d.items[i],count=K.seriesCount(quantity);
  if(!item||item.type!=='strength')throw Error('Escolha um exercício de força.');
- if(item.series.length>=24)throw Error('Até 24 séries por exercício.');
+ if(count===null)throw Error('Informe de 1 a 24 séries. Ex.: 4×.');
+ if(item.series.length+count>24)throw Error('Limite de 24 séries por exercício. Restam '+(24-item.series.length)+' vagas.');
  const planned=d.originalPlanned??d.items.reduce((n,x)=>n+x.series.length,0);
- return {...d,originalPlanned:planned,focus:i,items:d.items.map((x,j)=>i===j?{...x,series:[...x.series,{tag:'work',status:'todo',reps:'',kg:''}]}:x)};
+ const newRows=Array.from({length:count},()=>({tag:'work',status:'todo',reps:'',kg:''}));
+ return {...d,originalPlanned:planned,focus:i,items:d.items.map((x,j)=>i===j?{...x,series:[...x.series,...newRows]}:x)};
 }
 function validSeries(x,s){
  if(x.type==='cardio')return K.number(s.minutes,.01,1440)!==null&&(!String(s.km??'').trim()||K.number(s.km,.001,1000)!==null);

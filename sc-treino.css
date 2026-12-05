@@ -50,3 +50,7 @@ html:has(#v-organizar:not(.hidden) .sc197) :is(#fab,#sc5-fab,#sc117-fab){display
  .sc197 .sc197-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
  .sc197 .sc197-kpis b{font-size:1.13rem}
 }
+
+.sc197-batch{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin:6px 0}
+.sc197-batch label{flex:0 1 138px;margin:0}
+.sc197-batch .input{width:100%;max-width:100%}

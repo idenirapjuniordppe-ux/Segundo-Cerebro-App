@@ -9,6 +9,11 @@ function number(s,min,max,int=false){
  if(!/^\d+(?:\.\d{1,3})?$/.test(x))return null;
  const n=Number(x);return Number.isFinite(n)&&n>=min&&n<=max&&(!int||Number.isInteger(n))?n:null;
 }
+function seriesCount(value,max=24){
+ const x=String(value??'').trim().match(/^(\d{1,2})\s*[x×]?$/i);
+ const n=x?Number(x[1]):0;
+ return n>=1&&n<=max?n:null;
+}
 function entry(e){
  const name=String(e?.name||'').trim().slice(0,90);
  if(!name)throw Error('Informe o nome de cada exercício.');
@@ -89,5 +94,5 @@ function stats(all,today){
  });
  return {last7:week.length,last28:last28.length,minutes:last28.reduce((n,s)=>n+(s.minutes??0),0),blocks};
 }
-return {prefix,iso,add,norm,number,clean,decode,tracks,stats};
+return {prefix,iso,add,norm,number,seriesCount,clean,decode,tracks,stats};
 });

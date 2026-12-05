@@ -71,9 +71,19 @@ try{
  });await page.waitForFunction(()=>!fila.length);}
  await c('Registrar treino');await m('Salvar treino');assert.match(await modal.locator('#sc197-error').innerText(),/nome.*data/);
  if(width!==390){assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+1);await page.keyboard.press('Escape');continue;}
+ await modal.getByLabel('Quantidade de séries a adicionar').fill('4x');await m('Adicionar séries');
+ assert.equal(await modal.locator('.sc197-set').count(),4);
+ await field(0,'reps').first().fill('10');await field(0,'kg').first().fill('25');
+ await modal.getByLabel('Quantidade de séries a adicionar').fill('4×');await m('Adicionar séries');
+ assert.equal(await modal.locator('.sc197-set').count(),8);
+ assert.equal(await field(0,'kg').first().inputValue(),'25');
+ await modal.getByLabel('Quantidade de séries a adicionar').fill('24');await m('Adicionar séries');
+ assert.match(await modal.locator('#sc197-error').innerText(),/Limite de 24/);
+ assert.equal(await modal.locator('.sc197-set').count(),8);
+ await page.keyboard.press('Escape');await c('Registrar treino');
  await fill('title','Treino A');await fill('date','2026-11-20');await fill('min','45');
  await field(0,'name').fill('Supino');await field(0,'reps').fill('10');await field(0,'kg').fill('25');
- await m('Adicionar série');await field(0,'reps').nth(1).fill('8');await field(0,'kg').nth(1).fill('27,5');
+ await m('Adicionar séries');await field(0,'reps').nth(1).fill('8');await field(0,'kg').nth(1).fill('27,5');
  await m('Adicionar exercício');await field(1,'type').selectOption('cardio');await field(1,'name').fill('Corrida');await field(1,'minutes').fill('30');await field(1,'km').fill('5');
  await ctx.setOffline(true);await m('Salvar treino');
  await panel.getByText(/ainda sem confirmação do servidor/).waitFor();

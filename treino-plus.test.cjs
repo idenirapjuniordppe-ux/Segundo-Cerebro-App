@@ -55,3 +55,16 @@ test('exercícios extras e novas séries não alteram dados anteriores nem o tot
  const s=P.completedDraft(b,day,121000);assert.equal(s.planned.total,4);
  assert.deepEqual(s.items.map(x=>[x.name,x.sets.length,x.sets[0].kg]),[['Supino',1,30],['Remada',1,22.5]]);
 });
+
+test('4x e 4× criam um lote independente e respeitam o limite sem inclusão parcial',()=>{
+ const d=P.makeDraft(T,{id,date:day,time:1000});
+ d.items[0].series[1]={status:'done',reps:'8',kg:'30',tag:'work'};
+ const b=P.addSet(d,0,'4x');
+ assert.deepEqual(['4','4x','4×','4 X','0','25','4x8'].map(v=>K.seriesCount(v)),[4,4,4,4,null,null,null]);
+ assert.equal(b.items[0].series.length,8);assert.equal(d.items[0].series.length,4);
+ assert.deepEqual(b.items[0].series[1],{status:'done',reps:'8',kg:'30',tag:'work'});
+ assert(b.items[0].series.slice(-4).every(s=>s.status==='todo'&&s.reps===''));
+ assert.equal(b.originalPlanned,4);
+ assert.throws(()=>P.addSet(b,0,'20×'),/Restam 16/);
+ assert.equal(P.normalize('tpl',{name:'A',items:[{name:'Supino',type:'strength',sets:'4×',reps:8,warm:0,rest:60}]}).items[0].sets,4);
+});

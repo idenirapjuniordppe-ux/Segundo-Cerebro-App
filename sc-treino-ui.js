@@ -106,7 +106,7 @@ function fields(x){
  return '<fieldset class="sc197-editor-item" data-group="'+group+'" data-sport198="'+e(x.sport||'')+'" data-laps198="'+e(JSON.stringify(x.laps||[]))+'"><legend>Exercício</legend>'+
  '<div class="sc197-fields">'+label('Nome do exercício','<input class="input" list="sc197-suggestions" maxlength="90" data-sc197-field="name" value="'+e(x.name||'')+'" placeholder="Ex.: Supino">')+
  label('Tipo','<select class="input" data-sc197-field="type"><option value="strength"'+(x.type==='strength'?' selected':'')+'>Força</option><option value="cardio"'+(x.type==='cardio'?' selected':'')+'>Cardio</option></select>')+'</div>'+
- '<div class="sc197-strength"'+(x.type==='cardio'?' hidden':'')+'><div class="sc197-sets">'+setsHTML(x.sets?.length?x.sets:[{}],group)+'</div>'+button('Adicionar série','add-set')+'</div>'+
+ '<div class="sc197-strength"'+(x.type==='cardio'?' hidden':'')+'><div class="sc197-sets">'+setsHTML(x.sets?.length?x.sets:[{}],group)+'</div>'+'<div class="sc197-batch">'+label('Quantidade de séries', '<input class="input" type="text" inputmode="text" data-sc197-batch maxlength="5" placeholder="1 ou 4×" aria-label="Quantidade de séries a adicionar">')+button('Adicionar séries','add-set')+'</div></div>'+
  '<div class="sc197-cardio sc197-fields"'+(x.type!=='cardio'?' hidden':'')+'>'+
  label('Tempo (min)','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="minutes" value="'+e(formValue(x.minutes))+'">')+
  label('Distância (km), opcional','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="km" value="'+e(formValue(x.km))+'">')+'</div>'+
@@ -168,7 +168,17 @@ function run(b){
  const list=$('sc197-items'),item=b.closest('fieldset');
  if(k==='add-item'&&list){if(list.children.length>=40)throw Error('Limite de 40 exercícios por sessão.');list.insertAdjacentHTML('beforeend',fields({type:id,sets:[{}]}));$('sc197-item-count').textContent=list.children.length+' exercício(s)';list.lastElementChild.querySelector('input')?.focus();}
  if(k==='remove-item'&&item){if(list.children.length<=1)throw Error('Mantenha pelo menos um exercício.');item.remove();$('sc197-item-count').textContent=list.children.length+' exercício(s)';}
- if(k==='add-set'&&item){const sets=item.querySelector('.sc197-sets');if(sets.children.length>=24)throw Error('Limite de 24 séries por exercício.');sets.insertAdjacentHTML('beforeend',setsHTML([{}],item.dataset.group));reindex(item);sets.lastElementChild.querySelector('input')?.focus();}
+ if(k==='add-set'&&item){
+  const sets=item.querySelector('.sc197-sets'),qty=item.querySelector('[data-sc197-batch]'),raw=qty.value.trim(),count=K.seriesCount(raw||'1');
+  if(count===null)throw Error('Informe de 1 a 24 séries. Ex.: 4×.');
+  const first=sets.firstElementChild;
+  const starter=!!raw&&sets.children.length===1&&!field(first,'reps').trim()&&!field(first,'kg').trim()&&!field(first,'tag').trim();
+  const existing=starter?0:sets.children.length;
+  if(existing+count>24)throw Error('Limite de 24 séries por exercício. Restam '+(24-existing)+' vagas.');
+  const markup=setsHTML(Array.from({length:count},()=>({})),item.dataset.group);
+  if(starter)sets.innerHTML=markup;else sets.insertAdjacentHTML('beforeend',markup);
+  qty.value='';reindex(item);sets.children[existing]?.querySelector('[data-sc197-field="reps"]')?.focus();
+ }
  if(k==='remove-set'&&item){const row=b.closest('.sc197-set');if(row.parentNode.children.length<=1)throw Error('Mantenha pelo menos uma série.');row.remove();reindex(item);}
 }
 document.addEventListener('click',event=>{const b=event.target.closest('[data-sc197]');if(!b)return;try{run(b);}catch(ex){error(ex.message||'Não consegui concluir esta ação.');}});
