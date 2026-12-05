@@ -101,6 +101,7 @@ function tplItem(x={}){
  '<div class="sc198-lift sc197-fields" '+(x.type==='cardio'?'hidden':'')+'>'+
  label('Séries de trabalho',input('',x.sets??3,'data-k198="sets" inputmode="text" maxlength="5" placeholder="Ex.: 4×"'))+
  label('Repetições previstas',input('',x.reps??8,'data-k198="reps" inputmode="numeric" maxlength="3"'))+
+ label('Peso previsto (kg)',input('',x.kg??'','data-k198="kg" inputmode="decimal" maxlength="8"'))+
  label('Séries de aquecimento',input('',x.warm??0,'data-k198="warm" inputmode="numeric" maxlength="1"'))+'</div>'+
  '<div class="sc198-sport" '+(x.type!=='cardio'?'hidden':'')+'>'+label('Modalidade',select('',Object.entries(sportLabels),x.sport||'outro','data-k198="sport"'))+'</div>'+
  '<div class="sc198-actions">'+B('Subir','tpl-up')+B('Descer','tpl-down')+B('Remover','tpl-remove')+'</div></fieldset>';
@@ -147,6 +148,22 @@ function dateRef(d,s){return row('Sessão anterior',dd(d),s);}
 function fieldOnLive(labelText,key,idx,value,inputMode,locked=false){
  return label(labelText,'<input class="input" maxlength="10" value="'+E(value)+'" inputmode="'+inputMode+'" data-live198="'+key+'" data-idx198="'+idx+'" '+(locked?'disabled':'')+'>');
 }
+function strengthBlocks(x,i,open,jx){
+ return K.seriesBlocks(x.series).map(g=>{
+  const range=i+':'+g.start+':'+g.end;
+  const rows=x.series.slice(g.start,g.end),todo=rows.filter(z=>z.status==='todo').length,done=rows.filter(z=>z.status==='done').length,skipped=rows.length-todo-done;
+  const headline=g.qty+' '+(g.qty===1?'série':'séries')+' × '+(g.reps===''?'—':g.reps)+' rep. × '+(g.kg===''?'—':g.kg+' kg');
+  const isCurrent=open&&jx>=g.start&&jx<g.end;
+  return '<details class="sc198-series sc198-block '+(isCurrent?'sc198-current':'')+'" '+(isCurrent?'open':'')+' data-block198="'+range+'"><summary>'+E(headline)+(g.tag==='work'?'':' · '+E(tags[g.tag]||g.tag))+'</summary>'+
+   '<p class="sc197-note">'+done+' de '+g.qty+' concluídas'+(skipped?' · '+skipped+' pulada(s)':'')+'</p>'+
+   (todo?'<div class="sc197-block-fields">'+label('Séries',input('sc198-qty-'+i+'-'+g.start,g.qty,'inputmode="text" maxlength="5" data-live-qty198'))+
+    fieldOnLive('Repetições','reps',range,g.reps,'numeric')+fieldOnLive('Peso (kg)','kg',range,g.kg,'decimal')+
+    '</div><details class="sc198-set-options"><summary>Tipo de série</summary>'+label('Tipo',select('',Object.entries(tags),g.tag,'data-live198="tag" data-idx198="'+range+'"'))+'</details>':'')+
+   '<div class="sc198-actions">'+(todo?B(todo>1?'Concluir bloco':'Concluir','finish-block',range,true)+(todo>1?B('Concluir 1 série','finish-one',range):'')+
+    B('Pular 1 série','skip-one',range)+B('Aplicar quantidade','resize-block',range,false,'hidden'):'')+
+    (done||skipped?B(todo?'Reabrir 1 série':'Reabrir bloco',todo?'reopen-one':'reopen-block',range):'')+'</div></details>';
+ }).join('');
+}
 function live(){
  const d=draft();
  if(!d)return card('Treino ao vivo',note('Inicie uma ficha para registrar séries e descanso no momento do treino.')+B('Abrir fichas','tab','fichas',true));
@@ -155,20 +172,17 @@ function live(){
  let upcoming=d.items.map((x,i)=>{
   const open=i===ix;
   const heading='<summary>'+E(x.name)+' · '+x.series.filter(y=>y.status==='done').length+'/'+x.series.length+'</summary>';
-  const group=x.series.map((s,j)=>{
-   const idx=i+':'+j;
-   const inputs=x.type==='strength'?fieldOnLive('Repetições','reps',idx,s.reps,'numeric',s.status==='done')+fieldOnLive('Carga (kg)','kg',idx,s.kg,'decimal',s.status==='done'):
-    fieldOnLive('Tempo (min)','minutes',idx,s.minutes,'decimal',s.status==='done')+fieldOnLive('Distância (km), opcional','km',idx,s.km,'decimal',s.status==='done');
-   const isCurrent=open&&j===jx;
-   const head=(x.type==='strength'?'Série '+(j+1):'Cardio')+' · '+partLabels[s.status];
-   const labelValue=s.status==='done'?(x.type==='strength'?(s.tag==='warmup'?' · Aq.':'')+' · '+s.reps+' rep.'+(s.kg?' × '+s.kg+' kg':''):' · '+s.minutes+' min'+(s.km?' · '+s.km+' km':'')):'';
-   return '<details class="sc198-series '+(isCurrent?'sc198-current':'')+'" '+(isCurrent?'open':'')+'><summary>'+E(head+labelValue)+'</summary><div class="sc197-row"><div><small>'+partLabels[s.status]+'</small></div>'+
-    (x.type==='strength'?label('Tipo',select('',Object.entries(tags),s.tag,'data-live198="tag" data-idx198="'+idx+'"')):(s.laps.length?'<small>'+s.laps.length+' parcial(is)</small>':''))+'</div>'+
-    '<div class="sc197-fields">'+inputs+'</div><div class="sc198-actions">'+(s.status==='done'?B('Reabrir','redo',idx):s.status==='skip'?B('Recolocar','redo',idx):B('Concluir','done',idx,true)+B('Pular','skip',idx))+
-    (x.type==='cardio'&&s.status!=='done'?B('Parciais','live-laps',idx):'')+'</div></details>';
+  const group=x.type==='strength'?strengthBlocks(x,i,open,jx):x.series.map((s,j)=>{
+   const idx=i+':'+j,isCurrent=open&&j===jx;
+   const values=s.status==='done'?' · '+s.minutes+' min'+(s.km?' · '+s.km+' km':''):'';
+   return '<details class="sc198-series '+(isCurrent?'sc198-current':'')+'" '+(isCurrent?'open':'')+'><summary>'+E('Cardio · '+partLabels[s.status]+values)+'</summary>'+
+    (s.laps.length?note(s.laps.length+' parcial(is)'):'')+
+    '<div class="sc197-fields">'+fieldOnLive('Tempo (min)','minutes',idx,s.minutes,'decimal',s.status==='done')+fieldOnLive('Distância (km), opcional','km',idx,s.km,'decimal',s.status==='done')+'</div>'+
+    '<div class="sc198-actions">'+(s.status==='done'?B('Reabrir','redo',idx):s.status==='skip'?B('Recolocar','redo',idx):B('Concluir','done',idx,true)+B('Pular','skip',idx))+
+    (s.status==='done'?'':B('Parciais','live-laps',idx))+'</div></details>';
   }).join('');
   return '<details class="sc198-group" data-open198="'+i+'" '+(open?'open':'')+'>'+heading+'<div>'+reference(x)+group+
-   (x.type==='strength'?'<div class="sc197-batch">'+label('Quantidade de séries',input('sc198-batch-'+i,'','inputmode="text" maxlength="5" placeholder="1 ou 4×" aria-label="Quantidade de séries a adicionar"'))+B('Adicionar séries','live-add-set',i)+'</div>':'')+
+   (x.type==='strength'?'<details class="sc198-set-options"><summary>Valores diferentes? Adicionar bloco</summary><div class="sc197-batch">'+label('Quantidade de séries',input('sc198-batch-'+i,'','inputmode="text" maxlength="5" placeholder="1 ou 4×" aria-label="Quantidade de séries a adicionar"'))+B('Adicionar bloco','live-add-set',i)+'</div></details>':'')+
    '<div class="sc198-actions">'+(i?B('Subir exercício','live-up',i):'')+(i<d.items.length-1?B('Descer exercício','live-down',i):'')+'</div></div></details>';
  }).join('');
  return card(d.template,row(d.pausedAt?'Sessão pausada':'Sessão em andamento','Rascunho permanece neste aparelho',mm(elapsed)+' min')+
@@ -182,7 +196,9 @@ function liveExercise(){
  if(!draft())return;
  modal('Adicionar exercício ao treino',label('Nome do exercício',input('sc198-live-name','','maxlength="90" placeholder="Ex.: Remada sentada"'))+
  label('Tipo',select('sc198-live-type',[['strength','Força'],['cardio','Cardio']],'strength'))+
- '<div id="sc198-live-extra-strength">'+label('Quantidade de séries',input('sc198-live-count','1','inputmode="text" maxlength="5" placeholder="Ex.: 4×"'))+'</div>'+
+ '<div id="sc198-live-extra-strength" class="sc197-block-fields">'+label('Séries',input('sc198-live-count','1','inputmode="text" maxlength="5" placeholder="Ex.: 4×"'))+
+ label('Repetições',input('sc198-live-reps','','inputmode="numeric" maxlength="3"'))+
+ label('Peso (kg)',input('sc198-live-kg','','inputmode="decimal" maxlength="8"'))+'</div>'+
  '<div id="sc198-live-extra-sport" hidden>'+label('Modalidade',select('sc198-live-sport',Object.entries(sportLabels),'outro'))+'</div>'+
  label('Descanso (segundos)',input('sc198-live-rest','90','inputmode="numeric" maxlength="3"'))+
  note('O novo exercício entra no rascunho. O que já foi registrado continua como está.'),B('Incluir exercício','live-save-exercise','',true));
@@ -191,6 +207,29 @@ function focusExercise(i){
  requestAnimationFrame(()=>{const g=document.querySelector('#v-organizar .sc198-group[data-open198="'+i+'"]');if(!g)return;g.open=true;g.scrollIntoView({block:'center'});});
 }
 function getLiveIndex(d,id){const [i,j]=String(id).split(':').map(Number);return [d.items[i],d.items[i]?.series[j]];}
+function blockOperation(k,id,b){
+ let d=draft();if(!d)return;
+ const [i,start,end]=id.split(':').map(Number),x=d.items[i];
+ if(!x||x.type!=='strength'||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>x.series.length)return;
+ const value=b.closest('.sc198-block')?.querySelector('[data-live-qty198]')?.value;
+ let until=end;
+ if(value!=null&&K.seriesCount(value)!==end-start){
+  d=P.resizeBlock(d,i,start,end,value);until=start+K.seriesCount(value);
+ }
+ if(k==='resize-block'){put(d);show('Quantidade do bloco atualizada.');focusExercise(i);return;}
+ const item=d.items[i],all=item.series.slice(start,until),pending=all.filter(z=>z.status==='todo'),closed=all.filter(z=>z.status!=='todo');
+ if(k==='finish-block'||k==='finish-one'){
+  if(d.pausedAt)throw Error('Retome a sessão antes de concluir.');
+  const list=k==='finish-one'?pending.slice(0,1):pending;
+  if(!list.length||list.some(z=>!P.validSeries(item,z)))throw Error('Preencha as repetições e, se usar carga, o peso antes de concluir.');
+  list.forEach(z=>{z.status='done';});d.deadline=item.rest?Date.now()+item.rest*1000:0;
+ }else if(k==='skip-one'&&pending.length)pending[0].status='skip';
+ else if(k==='reopen-one'||k==='reopen-block'){
+  const list=k==='reopen-one'?closed.slice(-1):closed;
+  list.forEach(z=>{z.status='todo';});d.focus=i;
+ }
+ put(d);show('');focusExercise(i);
+}
 function liveOperation(k,id){
  const d=draft();if(!d)return;
  const time=Date.now();const [x,s]=getLiveIndex(d,id);
@@ -249,7 +288,7 @@ function records(){
 function detail(id){
  const s=sessions().find(x=>x.id===id);if(!s)return;
  const count=P.finishCount(s);
- const rows=s.items.map(x=>x.type==='strength'?row(x.name,'Força',x.sets.map(z=>(z.tag==='warmup'?'Aq. ':z.tag==='drop'?'Red. ':'')+z.reps+' rep.'+(z.kg==null?'':' × '+num(z.kg)+' kg')).join(' · ')):
+ const rows=s.items.map(x=>x.type==='strength'?row(x.name,'Força',K.seriesBlocks(x.sets).map(z=>(z.tag==='warmup'?'Aq. ':z.tag==='drop'?'Red. ':'')+z.qty+' '+(z.qty===1?'série':'séries')+' × '+z.reps+' rep.'+(z.kg===''?'':' × '+num(z.kg)+' kg')).join(' · ')):
   row(x.name,sportLabels[x.sport]||'Cardio',num(x.minutes)+' min'+(x.km==null?'':' · '+num(x.km,3)+' km'))).join('');
  const lapRows=s.items.filter(x=>x.type==='cardio'&&x.laps?.length).map(x=>'<h3>'+E(x.name)+' · Parciais</h3>'+x.laps.map((l,i)=>row('Parcial '+(i+1),l.km==null?'Distância não informada':num(l.km,3)+' km',mm(l.minutes*60))).join('')).join('');
  modal(s.title, note(dd(s.date)+(s.minutes==null?'':' · '+num(s.minutes)+' min'))+
@@ -372,7 +411,9 @@ function run(k,id,b){
  if(k==='live-exercise')return liveExercise();
  if(k==='live-save-exercise'){
   const d=draft();if(!d)return;
-  const updated=P.addExercise(d,{type:V('sc198-live-type'),name:V('sc198-live-name'),sport:V('sc198-live-sport'),sets:V('sc198-live-count'),reps:1,warm:0,rest:V('sc198-live-rest')});
+  const reps=V('sc198-live-reps'),kg=V('sc198-live-kg');
+  const updated=P.addExercise(d,{type:V('sc198-live-type'),name:V('sc198-live-name'),sport:V('sc198-live-sport'),sets:V('sc198-live-count'),reps:reps||1,kg,warm:0,rest:V('sc198-live-rest')});
+  if(updated.items.at(-1).type==='strength')updated.items.at(-1).series.forEach(z=>{z.reps=reps;z.kg=kg;});
   put(updated);fecharModal();show('Exercício incluído no treino em andamento.');focusExercise(updated.focus);return;
  }
  if(k==='live-add-set'){
@@ -383,6 +424,7 @@ function run(k,id,b){
  }
  if(k==='live-laps')return lapForm(id);
  if(k==='save-laps')return saveLaps(id);
+ if(['finish-block','finish-one','skip-one','reopen-one','reopen-block','resize-block'].includes(k))return blockOperation(k,id,b);
  if(['done','skip','redo','pause','plus-rest','stop-rest','live-up','live-down','discard','finish'].includes(k))return liveOperation(k,id);
  if(k==='compare-plan'||k==='session-detail')return detail(id);
  if(k==='week-back'||k==='week-next'){weekDay=K.add(weekDay||today(),k==='week-back'?-7:7);show('');return;}
@@ -402,14 +444,15 @@ function run(k,id,b){
 }
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-sc198]');if(!b)return;trackScope();try{run(b.dataset.sc198,b.dataset.id||'',b);}catch(e){msg(e.message||'Não foi possível concluir a ação.');}});
 document.addEventListener('input',ev=>{
- const t=ev.target;if(!t.dataset.live198)return;trackScope();const d=draft();if(!d)return;
- const [x,s]=getLiveIndex(d,t.dataset.idx198);if(!s)return;
+ const t=ev.target;if(t.hasAttribute('data-live-qty198')){const apply=t.closest('.sc198-block')?.querySelector('[data-sc198="resize-block"]');if(apply)apply.hidden=false;return;}
+ if(!t.dataset.live198)return;trackScope();const d=draft();if(!d)return;
+ const [i,j,end]=String(t.dataset.idx198).split(':').map(Number),x=d.items[i];
+ if(!x||!x.series[j])return;
  const field=t.dataset.live198;if(!['minutes','km','reps','kg','tag'].includes(field))return;
  if(field==='tag'&&!P.setTags.includes(t.value))return;
- s[field]=String(t.value).slice(0,10);
- // Change a completed series into a draft until its revised numbers are confirmed.
- if(s.status==='done'&&field!=='tag')s.status='todo';
- try{put(d);const area=$('sc198-err');if(area)area.textContent=s.status==='todo'?'Rascunho atualizado. Conclua a série para registrá-la.':'';}catch(e){msg(e.message);}
+ const rows=Number.isInteger(end)?x.series.slice(j,end):[x.series[j]];
+ rows.filter(z=>z.status==='todo').forEach(z=>{z[field]=String(t.value).slice(0,10);});
+ try{put(d);const area=$('sc198-err');if(area)area.textContent='';}catch(e){msg(e.message);}
 });
 document.addEventListener('change',async ev=>{
  const t=ev.target;

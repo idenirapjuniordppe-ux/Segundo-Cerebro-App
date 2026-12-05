@@ -14,7 +14,9 @@ function normalize(kind,v){
    const count=K.seriesCount(x.sets,16),reps=K.number(x.reps,1,500,true),warm=K.number(x.warm??0,0,5,true);
    if(!name||!type||rest===null||type==='strength'&&(!count||!reps||warm===null))throw Error('Confira nomes, séries, repetições, aquecimento e descanso (0 a 900 s).');
    if(type==='cardio')return {name,type,rest,sport:sports.includes(x.sport)?x.sport:'outro'};
-   return {name,type,sets:count,reps,rest,warm};
+   const raw=String(x.kg??'').trim(),kg=raw?K.number(raw,0,2000):null;
+   if(raw&&kg===null)throw Error('Informe um peso válido ou deixe em branco.');
+   return {name,type,sets:count,reps,rest,warm,...(kg==null?{}:{kg})};
   });
   return {name,notes,items};
  }
@@ -63,7 +65,7 @@ function compare(track,reps){
 function plannedSets(tpl){return tpl.items.reduce((n,x)=>n+(x.type==='strength'?x.sets+x.warm:1),0);}
 function makeDraft(tpl,{id,plan='',time,date}){
  return {id,template:tpl.name,plan,date,started:time,pausedAt:0,pausedTotal:0,deadline:0,notes:tpl.notes||'',originalPlanned:plannedSets(tpl),items:tpl.items.map(x=>({...x,
-  series:x.type==='cardio'?[{tag:'work',status:'todo',minutes:'',km:'',laps:[]}]:Array.from({length:x.sets+x.warm},(_,i)=>({tag:i<x.warm?'warmup':'work',status:'todo',reps:i<x.warm?'':String(x.reps),kg:''}))}))};
+  series:x.type==='cardio'?[{tag:'work',status:'todo',minutes:'',km:'',laps:[]}]:Array.from({length:x.sets+x.warm},(_,i)=>({tag:i<x.warm?'warmup':'work',status:'todo',reps:i<x.warm?'':String(x.reps),kg:i<x.warm||x.kg==null?'':String(x.kg)}))}))};
 }
 function addExercise(d,input){
  if(d.items.length>=40)throw Error('Até 40 exercícios por sessão.');
@@ -81,6 +83,18 @@ function addSet(d,i,quantity=1){
  const planned=d.originalPlanned??d.items.reduce((n,x)=>n+x.series.length,0);
  const newRows=Array.from({length:count},()=>({tag:'work',status:'todo',reps:'',kg:''}));
  return {...d,originalPlanned:planned,focus:i,items:d.items.map((x,j)=>i===j?{...x,series:[...x.series,...newRows]}:x)};
+}
+function resizeBlock(d,i,start,end,quantity){
+ const x=d.items[i],count=K.seriesCount(quantity);
+ if(!x||x.type!=='strength'||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<=start||end>x.series.length||count===null)throw Error('Informe de 1 a 24 séries neste bloco.');
+ const old=x.series.slice(start,end),locked=old.filter(y=>y.status!=='todo').length;
+ if(count<locked)throw Error('O bloco já tem '+locked+' série(s) concluídas ou puladas. Reabra antes de reduzir.');
+ if(x.series.length-old.length+count>24)throw Error('Limite de 24 séries por exercício.');
+ const next=old.slice();
+ for(let j=next.length-1;j>=0&&next.length>count;j--)if(next[j].status==='todo')next.splice(j,1);
+ while(next.length<count)next.push({...old.find(y=>y.status==='todo')||old[0],status:'todo'});
+ const originalPlanned=d.originalPlanned??d.items.reduce((n,item)=>n+item.series.length,0);
+ return {...d,originalPlanned,focus:i,items:d.items.map((item,j)=>j===i?{...x,series:[...x.series.slice(0,start),...next,...x.series.slice(end)]}:item)};
 }
 function validSeries(x,s){
  if(x.type==='cardio')return K.number(s.minutes,.01,1440)!==null&&(!String(s.km??'').trim()||K.number(s.km,.001,1000)!==null);
@@ -161,5 +175,5 @@ function csv(sessions){
  for(const s of sessions)for(const e of s.items){if(e.type==='cardio')rows.push([s.date,s.title,e.sport||'cardio',e.name,'','','','',e.minutes,e.km,s.archived?'Sim':'Não']);else e.sets.forEach((x,i)=>rows.push([s.date,s.title,'força',e.name,i+1,x.tag==='warmup'?'aquecimento':x.tag==='drop'?'redução':'trabalho',x.reps,x.kg,'','',s.archived?'Sim':'Não']));}
  return '\ufeff'+rows.map(r=>r.map(safe).join(';')).join('\r\n');
 }
-return {prefix,normalize,state,aliasFor,recordList,compare,plannedSets,makeDraft,addExercise,addSet,validSeries,completedDraft,finishCount,week,fromXML,duplicate,csv,sports,setTags};
+return {prefix,normalize,state,aliasFor,recordList,compare,plannedSets,makeDraft,addExercise,addSet,resizeBlock,validSeries,completedDraft,finishCount,week,fromXML,duplicate,csv,sports,setTags};
 });

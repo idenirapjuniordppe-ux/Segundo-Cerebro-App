@@ -54,3 +54,9 @@ html:has(#v-organizar:not(.hidden) .sc197) :is(#fab,#sc5-fab,#sc117-fab){display
 .sc197-batch{display:flex;flex-wrap:wrap;align-items:end;gap:6px;margin:6px 0}
 .sc197-batch label{flex:0 1 138px;margin:0}
 .sc197-batch .input{width:100%;max-width:100%}
+.sc197-block-fields{display:grid;grid-template-columns:minmax(0,.7fr) repeat(2,minmax(0,1fr));gap:6px}
+.sc197-block-fields label{font-size:.77rem}
+.sc197-block-fields input{padding-inline:6px!important}
+.sc197-edit .sc197-set.sc197-block{display:block;padding:4px 0 6px}
+.sc197-block-fields .input{width:100%;min-width:0}
+.sc198-group .sc198-set-options>summary{font-size:.77rem;min-height:30px;padding:4px 0}

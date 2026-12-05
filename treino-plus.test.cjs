@@ -68,3 +68,21 @@ test('4x e 4× criam um lote independente e respeitam o limite sem inclusão par
  assert.throws(()=>P.addSet(b,0,'20×'),/Restam 16/);
  assert.equal(P.normalize('tpl',{name:'A',items:[{name:'Supino',type:'strength',sets:'4×',reps:8,warm:0,rest:60}]}).items[0].sets,4);
 });
+
+test('séries iguais formam um bloco compacto que preserva ordem, acréscimos e cargas diferentes',()=>{
+ const base=[{reps:10,kg:30},{reps:'10',kg:'30,0'},{reps:10,kg:30},{reps:10,kg:30},{reps:8,kg:32.5}];
+ const g=K.seriesBlocks(base);
+ assert.deepEqual(g.map(x=>[x.start,x.end,x.qty]),[[0,4,4],[4,5,1]]);
+ assert.equal(K.clean({title:'A',date:day,items:[{name:'Supino',type:'strength',sets:K.expandBlocks([{qty:'4×',reps:10,kg:30}])}]},day).items[0].sets.length,4);
+ assert.throws(()=>K.expandBlocks([{qty:24},{qty:1}]),/24 séries/);
+});
+test('alterar quantidade de bloco ao vivo preserva séries concluídas',()=>{
+ const d=P.makeDraft(T,{id,date:day,time:1000});
+ d.items[0].series[1]={tag:'work',status:'done',reps:'8',kg:'30'};
+ d.items[0].series[2]={tag:'work',status:'todo',reps:'8',kg:'30'};
+ d.items[0].series[3]={tag:'work',status:'todo',reps:'8',kg:'30'};
+ const n=P.resizeBlock(d,0,1,4,'4×');
+ assert.equal(n.items[0].series.length,5);assert.equal(n.originalPlanned,4);
+ assert.equal(n.items[0].series[1].status,'done');assert.equal(n.items[0].series[4].kg,'30');
+ const m=P.resizeBlock(n,0,1,5,1);assert.equal(m.items[0].series.length,2);assert.equal(m.items[0].series[1].status,'done');
+});

@@ -14,6 +14,26 @@ function seriesCount(value,max=24){
  const n=x?Number(x[1]):0;
  return n>=1&&n<=max?n:null;
 }
+function seriesBlocks(sets){
+ const out=[];
+ const token=v=>{const n=number(v,0,99999);return n===null?String(v??'').trim():String(n);};
+ for(let i=0;i<sets.length;i++){
+  const z=sets[i],tag=z.tag||'work',key=JSON.stringify([tag,token(z.reps),token(z.kg)]);
+  const last=out.at(-1);
+  if(last?.key===key){last.qty++;last.end++;}
+  else out.push({key,start:i,end:i+1,qty:1,reps:z.reps??'',kg:z.kg??'',tag});
+ }
+ return out;
+}
+function expandBlocks(blocks){
+ const out=[];
+ for(const b of blocks){
+  const n=seriesCount(b.qty);
+  if(n===null||out.length+n>24)throw Error('Informe de 1 a 24 séries por exercício, somando os blocos.');
+  for(let i=0;i<n;i++)out.push({reps:b.reps,kg:b.kg,tag:b.tag});
+ }
+ return out;
+}
 function entry(e){
  const name=String(e?.name||'').trim().slice(0,90);
  if(!name)throw Error('Informe o nome de cada exercício.');
@@ -94,5 +114,5 @@ function stats(all,today){
  });
  return {last7:week.length,last28:last28.length,minutes:last28.reduce((n,s)=>n+(s.minutes??0),0),blocks};
 }
-return {prefix,iso,add,norm,number,seriesCount,clean,decode,tracks,stats};
+return {prefix,iso,add,norm,number,seriesCount,seriesBlocks,expandBlocks,clean,decode,tracks,stats};
 });

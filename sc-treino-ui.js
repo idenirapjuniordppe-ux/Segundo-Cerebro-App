@@ -85,7 +85,7 @@ function modal(title,body,footer){
  abrirModal(title,'<div class="sc197-edit">'+body+'<p id="sc197-error" role="alert"></p></div>',footer);
 }
 function describe(s){
- let rows=s.items.map(x=>x.type==='strength'?pair(x.name,'Força',x.sets.map(y=>y.reps+' rep.'+(y.kg==null?'':' × '+n(y.kg)+' kg')).join(' · ')):pair(x.name,'Cardio',[n(x.minutes)+' min',x.km!=null?n(x.km,3)+' km':'',x.km?pace(x.minutes/x.km):''].filter(Boolean).join(' · ')));
+ let rows=s.items.map(x=>x.type==='strength'?pair(x.name,'Força',K.seriesBlocks(x.sets).map(y=>y.qty+' '+(y.qty===1?'série':'séries')+' × '+y.reps+' rep.'+(y.kg===''?'':' × '+n(y.kg)+' kg')).join(' · ')):pair(x.name,'Cardio',[n(x.minutes)+' min',x.km!=null?n(x.km,3)+' km':'',x.km?pace(x.minutes/x.km):''].filter(Boolean).join(' · ')));
  return '<p>'+e([date(s.date),s.minutes!=null?n(s.minutes)+' min':'',s.effort!=null?'Esforço '+s.effort+'/10':'',s.archived?'Arquivado':''].filter(Boolean).join(' · '))+'</p>'+rows.join('')+(s.notes?'<p class="sc197-snippet">'+e(s.notes)+'</p>':'');
 }
 function details(id){
@@ -95,18 +95,22 @@ function details(id){
 }
 function error(msg){const p=$('sc197-error');if(p)p.textContent=msg;else toast(msg,true);}
 function E197Tag(tag){return tag==='warmup'?'Aquecimento':tag==='drop'?'Série com redução':'Trabalho';}
-function setsHTML(sets,group){
- return sets.map((s,i)=>'<div class="sc197-set"><span class="sc197-index" title="'+E197Tag(s.tag)+'">'+(i+1)+'</span><input type="hidden" data-sc197-field="tag" value="'+e(s.tag||'')+'">'+
- label('Rep.', '<input class="input" inputmode="numeric" maxlength="3" data-sc197-field="reps" aria-label="Repetições, série '+(i+1)+' do exercício '+group+'" value="'+e(s.reps??'')+'">')+
- label('Carga (kg)','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="kg" aria-label="Carga em kg, série '+(i+1)+' do exercício '+group+'" value="'+e(formValue(s.kg))+'">')+
- '<button type="button" class="btn" data-sc197="remove-set" aria-label="Remover série '+(i+1)+'">×</button></div>').join('');
+function blocksHTML(blocks,group){
+ return blocks.map((s,i)=>'<div class="sc197-set sc197-block"><div class="sc197-block-fields">'+
+ label('Séries','<input class="input" inputmode="text" maxlength="5" data-sc197-field="qty" aria-label="Séries do bloco '+(i+1)+' do exercício '+group+'" value="'+e(s.qty??1)+'">')+
+ label('Repetições','<input class="input" inputmode="numeric" maxlength="3" data-sc197-field="reps" aria-label="Repetições do bloco '+(i+1)+' do exercício '+group+'" value="'+e(s.reps??'')+'">')+
+ label('Peso (kg)','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="kg" aria-label="Peso do bloco '+(i+1)+' do exercício '+group+'" value="'+e(formValue(s.kg))+'">')+'</div>'+
+ '<input type="hidden" data-sc197-field="tag" value="'+e(s.tag||'')+'">'+
+ ((s.tag&&s.tag!=='work')?'<small>'+E197Tag(s.tag)+'</small>':'')+
+ (blocks.length>1||i>0?button('Remover bloco','remove-set'):'')+'</div>').join('');
 }
+
 function fields(x){
  const group=++formNr;
  return '<fieldset class="sc197-editor-item" data-group="'+group+'" data-sport198="'+e(x.sport||'')+'" data-laps198="'+e(JSON.stringify(x.laps||[]))+'"><legend>Exercício</legend>'+
  '<div class="sc197-fields">'+label('Nome do exercício','<input class="input" list="sc197-suggestions" maxlength="90" data-sc197-field="name" value="'+e(x.name||'')+'" placeholder="Ex.: Supino">')+
  label('Tipo','<select class="input" data-sc197-field="type"><option value="strength"'+(x.type==='strength'?' selected':'')+'>Força</option><option value="cardio"'+(x.type==='cardio'?' selected':'')+'>Cardio</option></select>')+'</div>'+
- '<div class="sc197-strength"'+(x.type==='cardio'?' hidden':'')+'><div class="sc197-sets">'+setsHTML(x.sets?.length?x.sets:[{}],group)+'</div>'+'<div class="sc197-batch">'+label('Quantidade de séries', '<input class="input" type="text" inputmode="text" data-sc197-batch maxlength="5" placeholder="1 ou 4×" aria-label="Quantidade de séries a adicionar">')+button('Adicionar séries','add-set')+'</div></div>'+
+ '<div class="sc197-strength"'+(x.type==='cardio'?' hidden':'')+'><div class="sc197-sets">'+blocksHTML(K.seriesBlocks(x.sets?.length?x.sets:[{}]),group)+'</div>'+button('Valores diferentes? Adicionar bloco','add-set')+'</div>'+
  '<div class="sc197-cardio sc197-fields"'+(x.type!=='cardio'?' hidden':'')+'>'+
  label('Tempo (min)','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="minutes" value="'+e(formValue(x.minutes))+'">')+
  label('Distância (km), opcional','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="km" value="'+e(formValue(x.km))+'">')+'</div>'+
@@ -131,7 +135,7 @@ function editor(id='',copy=false,mode='strength'){
 }
 function field(r,name){return r.querySelector('[data-sc197-field="'+name+'"]')?.value??'';}
 function readForm(){
- const item=[...document.querySelectorAll('#sc197-items fieldset')].map(r=>({type:field(r,'type'),name:field(r,'name'),minutes:field(r,'minutes'),km:field(r,'km'),sport:r.dataset.sport198,laps:JSON.parse(r.dataset.laps198||'[]'),sets:[...r.querySelectorAll('.sc197-set')].map(y=>({reps:field(y,'reps'),kg:field(y,'kg'),tag:field(y,'tag')}))}));
+ const item=[...document.querySelectorAll('#sc197-items fieldset')].map(r=>({type:field(r,'type'),name:field(r,'name'),minutes:field(r,'minutes'),km:field(r,'km'),sport:r.dataset.sport198,laps:JSON.parse(r.dataset.laps198||'[]'),sets:field(r,'type')==='strength'?K.expandBlocks([...r.querySelectorAll('.sc197-block')].map(y=>({qty:field(y,'qty'),reps:field(y,'reps'),kg:field(y,'kg'),tag:field(y,'tag')}))):[]}));
  return K.clean({planId:draft?.source?.planId,planned:draft?.source?.planned,fingerprint:draft?.source?.fingerprint,title:$('sc197-title')?.value,date:$('sc197-date')?.value,minutes:$('sc197-min')?.value,effort:$('sc197-effort')?.value,notes:$('sc197-notes')?.value,items:item},today());
 }
 function saveEvent(id,base,session,archived){
@@ -153,9 +157,14 @@ function archive(id,state){
  if(saveEvent(i,rev,session,state)){view='history';period=state?'archived':'all';query='';fecharModal();repaint();toast(state?'Treino arquivado. Você pode restaurá-lo no Histórico.':'Treino restaurado.');}
 }
 function reindex(root){
- const children=[...root.querySelectorAll('.sc197-set')];
- children.forEach((x,i)=>{x.querySelector('.sc197-index').textContent=i+1;for(const [k,label] of [['reps','Repetições'],['kg','Carga em kg']])x.querySelector('[data-sc197-field="'+k+'"]').setAttribute('aria-label',label+', série '+(i+1)+' do exercício '+root.dataset.group);x.querySelector('[data-sc197="remove-set"]').setAttribute('aria-label','Remover série '+(i+1));});
+ const rows=[...root.querySelectorAll('.sc197-block')];
+ rows.forEach((x,i)=>{for(const [k,name] of [['qty','Séries'],['reps','Repetições'],['kg','Peso']])x.querySelector('[data-sc197-field="'+k+'"]').setAttribute('aria-label',name+' do bloco '+(i+1)+' do exercício '+root.dataset.group);
+  let remove=x.querySelector('[data-sc197="remove-set"]');
+  if(!remove&&rows.length>1)x.insertAdjacentHTML('beforeend',button('Remover bloco','remove-set'));
+  if(remove)remove.hidden=rows.length<=1;
+ });
 }
+
 function run(b){
  const k=b.dataset.sc197,id=b.dataset.id||'';
  if(k==='tab'){window.SC198UI?.resetTab();view=id;repaint();return;}
@@ -169,17 +178,11 @@ function run(b){
  if(k==='add-item'&&list){if(list.children.length>=40)throw Error('Limite de 40 exercícios por sessão.');list.insertAdjacentHTML('beforeend',fields({type:id,sets:[{}]}));$('sc197-item-count').textContent=list.children.length+' exercício(s)';list.lastElementChild.querySelector('input')?.focus();}
  if(k==='remove-item'&&item){if(list.children.length<=1)throw Error('Mantenha pelo menos um exercício.');item.remove();$('sc197-item-count').textContent=list.children.length+' exercício(s)';}
  if(k==='add-set'&&item){
-  const sets=item.querySelector('.sc197-sets'),qty=item.querySelector('[data-sc197-batch]'),raw=qty.value.trim(),count=K.seriesCount(raw||'1');
-  if(count===null)throw Error('Informe de 1 a 24 séries. Ex.: 4×.');
-  const first=sets.firstElementChild;
-  const starter=!!raw&&sets.children.length===1&&!field(first,'reps').trim()&&!field(first,'kg').trim()&&!field(first,'tag').trim();
-  const existing=starter?0:sets.children.length;
-  if(existing+count>24)throw Error('Limite de 24 séries por exercício. Restam '+(24-existing)+' vagas.');
-  const markup=setsHTML(Array.from({length:count},()=>({})),item.dataset.group);
-  if(starter)sets.innerHTML=markup;else sets.insertAdjacentHTML('beforeend',markup);
-  qty.value='';reindex(item);sets.children[existing]?.querySelector('[data-sc197-field="reps"]')?.focus();
+  const sets=item.querySelector('.sc197-sets'),used=[...sets.children].reduce((n,x)=>n+(K.seriesCount(field(x,'qty'))??24),0);
+  if(used>=24)throw Error('Limite de 24 séries por exercício.');
+  sets.insertAdjacentHTML('beforeend',blocksHTML([{qty:1}],item.dataset.group));reindex(item);sets.lastElementChild.querySelector('[data-sc197-field="reps"]')?.focus();
  }
- if(k==='remove-set'&&item){const row=b.closest('.sc197-set');if(row.parentNode.children.length<=1)throw Error('Mantenha pelo menos uma série.');row.remove();reindex(item);}
+ if(k==='remove-set'&&item){const row=b.closest('.sc197-set');if(row.parentNode.children.length<=1)throw Error('Mantenha pelo menos um bloco.');row.remove();reindex(item);}
 }
 document.addEventListener('click',event=>{const b=event.target.closest('[data-sc197]');if(!b)return;try{run(b);}catch(ex){error(ex.message||'Não consegui concluir esta ação.');}});
 document.addEventListener('submit',event=>{if(event.target.id!=='sc197-search')return;event.preventDefault();query=$('sc197-query')?.value?.trim()||'';period=$('sc197-period')?.value||'all';repaint();});
