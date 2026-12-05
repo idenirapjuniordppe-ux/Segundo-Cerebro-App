@@ -37,27 +37,28 @@ test('sem cache a entrada aceita a resposta de rede sem gravar um HTML não vali
   assert.equal(await result.text(),'Recuperado');
 });
 
-function installation(html, active=false){
+function installation(html, active=false,missing=()=>false){
  const handlers={},writes=[],reads=[];
  let activated=false;
  runInNewContext(worker,{
   self:{registration:{scope,active},location:new URL(scope),addEventListener:(name,fn)=>{handlers[name]=fn;},skipWaiting:async()=>{activated=true;}},
   caches:{open:async()=>({put:async path=>{writes.push(path);}})},URL,Request,Response,
-  fetch:async r=>{reads.push(r.url);return new Response(r.url.endsWith('/index.html')?html:'asset');},
+  fetch:async r=>{reads.push(r.url);return missing(r.url)?new Response('',{status:404}):new Response(r.url.endsWith('/index.html')?html:'asset');},
  });
  let result;handlers.install({waitUntil:p=>{result=p;}});
  return {result,reads,writes,activated:()=>activated};
 }
-test('instala apenas o núcleo, sem antecipar ferramentas ou temas inativos',async()=>{
- const i=installation('window.SC_SHELL_REVISION = "2026-12-05h";');
+test('garante as ferramentas offline sem aguardar temas inativos',async()=>{
+ const i=installation('window.SC_SHELL_REVISION = "2026-12-05i";');
  await i.result;
- assert.equal(i.reads.length,16);
- assert.equal(i.writes.length,16);
+ assert.equal(i.reads.length,25);
+ assert.equal(i.writes.length,25);
  assert(i.activated());
- assert(!i.reads.some(url=>/sc-(?:treino|financas)|wallpaper-|hero-/.test(url)));
+ assert.equal(i.reads.filter(url=>/sc-(?:treino|financas)/.test(url)).length,9);
+ assert(!i.reads.some(url=>/wallpaper-|hero-/.test(url)));
 });
 test('a próxima versão não toma controle de uma sessão ativa sem autorização',async()=>{
- const i=installation('window.SC_SHELL_REVISION = "2026-12-05h";',true);
+ const i=installation('window.SC_SHELL_REVISION = "2026-12-05i";',true);
  await i.result;
  assert.equal(i.activated(),false);
 });
@@ -65,5 +66,11 @@ test('publicação incompleta não grava HTML de outra revisão nem assume o con
  const i=installation('window.SC_SHELL_REVISION = "antiga";',true);
  await assert.rejects(i.result,/ainda não foi publicada/);
  assert.equal(i.writes.length,0);
+ assert.equal(i.activated(),false);
+});
+
+test('não ativa a revisão se um arquivo necessário ao Treino não estiver disponível',async()=>{
+ const i=installation('window.SC_SHELL_REVISION = "2026-12-05i";',true,url=>url.includes('/sc-treino-plus-ui.js'));
+ await assert.rejects(i.result,/Arquivo da interface indisponível/);
  assert.equal(i.activated(),false);
 });

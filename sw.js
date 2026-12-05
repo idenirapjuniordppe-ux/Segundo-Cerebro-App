@@ -1,6 +1,6 @@
 /* Cache da interface pública. Não armazena respostas do Apps Script nem dados de conta. */
 const VERSION='2026-11-20d';
-const REVISION='2026-12-05h';
+const REVISION='2026-12-05i';
 const PREFIX='segundo-cerebro-';
 const SUFFIX='-'+encodeURIComponent(self.registration.scope);
 const CACHE=PREFIX+'abertura-'+REVISION+SUFFIX;
@@ -22,6 +22,18 @@ const ESSENCIAIS=[
  './offline.html',
  './manifest.webmanifest'
 ];
+// Mantém as ferramentas disponíveis offline sem executar seu código na abertura.
+const FERRAMENTAS_OFFLINE=[
+ './sc-financas.css?v=2026-12-05a',
+ './sc-financas.js?v=2026-12-05a',
+ './sc-financas-ui.js?v=2026-12-05a',
+ './sc-treino.css?v=2026-12-05f',
+ './sc-treino.js?v=2026-12-05g',
+ './sc-treino-ui.js?v=2026-12-05g',
+ './sc-treino-plus.css?v=2026-12-05c',
+ './sc-treino-plus.js?v=2026-12-05g',
+ './sc-treino-plus-ui.js?v=2026-12-05g',
+];
 const OPCIONAIS=[
  './icon-192.png',
  './icon-512.png',
@@ -37,15 +49,6 @@ const OPCIONAIS=[
  './wallpaper-glass-11-21.webp',
  './wallpaper-executive-11-21.webp',
  './wallpaper-editorial-11-21.webp',
- './sc-financas.css?v=2026-12-05a',
- './sc-financas.js?v=2026-12-05a',
- './sc-financas-ui.js?v=2026-12-05a',
- './sc-treino.css?v=2026-12-05f',
- './sc-treino.js?v=2026-12-05g',
- './sc-treino-ui.js?v=2026-12-05g',
- './sc-treino-plus.css?v=2026-12-05c',
- './sc-treino-plus.js?v=2026-12-05g',
- './sc-treino-plus-ui.js?v=2026-12-05g',
  './segundo-cerebro-fundo.webp',
  './fundo-minimal.webp',
  './fundo-glass.webp',
@@ -56,7 +59,7 @@ const OPCIONAIS=[
 const scope=new URL(self.registration.scope);
 const absolute=path=>new URL(path,scope).href;
 const shell=absolute('./index.html'),offline=absolute('./offline.html');
-const pub=new Set([...ESSENCIAIS,...OPCIONAIS].map(absolute));
+const pub=new Set([...ESSENCIAIS,...FERRAMENTAS_OFFLINE,...OPCIONAIS].map(absolute));
 const owned=async()=> (await caches.keys()).filter(x=>x.startsWith(PREFIX)&&x.endsWith(SUFFIX));
 function good(res){return res.ok&&!res.redirected;}
 async function getFile(cache,url,options={}){
@@ -77,6 +80,8 @@ self.addEventListener('install',event=>event.waitUntil((async()=>{
  // Não ativa um HTML incompleto, nem uma publicação fora de ordem.
  await getFile(cache,shell,{fresh:true});
  await pool(ESSENCIAIS.filter(p=>p!=='./index.html'),5,p=>getFile(cache,absolute(p),{fresh:true}));
+ // O worker só fica pronto para uso offline depois de garantir os dois módulos.
+ await pool(FERRAMENTAS_OFFLINE,3,p=>getFile(cache,absolute(p),{fresh:true}));
  if(!self.registration.active)await self.skipWaiting();
 })()));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
