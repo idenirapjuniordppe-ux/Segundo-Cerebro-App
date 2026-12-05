@@ -1,0 +1,37 @@
+.sc196{--f-ink:var(--sc191-ink,#213a30);--f-soft:var(--sc191-soft,#e3eee6);--f-page:var(--sc191-paper,#fffefa);--f-border:var(--sc191-border,#dce3d7);--f-fg:var(--sc191-muted,#52645a);color:var(--f-ink);display:grid;gap:11px;max-width:1050px;min-width:0;margin:0 auto 18px;overflow-wrap:anywhere}
+.sc196-heading,.sc196-row,.sc196-actions,.sc196 nav{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.sc196-heading h1{font-family:Georgia,serif!important;font-size:clamp(30px,5vw,43px)!important;line-height:1.04;margin:0!important;letter-spacing:-.04em}
+.sc196-heading>div>small{font-weight:700;letter-spacing:.045em;color:var(--f-fg)}
+.sc196 nav{justify-content:flex-start;gap:5px;padding:0 0 5px;border-bottom:1px solid var(--f-border)}
+.sc196 .sc196-card{background:var(--f-page);color:var(--f-ink);border:1px solid var(--f-border);border-radius:15px;padding:12px clamp(12px,2vw,18px);min-width:0}
+.sc196 .sc196-card h2{font-size:clamp(16px,3.25vw,19px)!important;font-weight:730!important;margin:0 0 6px!important}
+.sc196 .sc196-hero{background:linear-gradient(122deg,var(--f-page),var(--f-soft));padding-block:16px}
+.sc196 .sc196-money{font-size:clamp(28px,7vw,44px);font-weight:780;letter-spacing:-.045em;line-height:1.16;margin:4px 0 3px}
+.sc196 .sc196-note,.sc196-edit .sc196-note{font-size:.86rem;line-height:1.4;color:var(--f-fg,var(--sc191-muted,#52645a));margin:4px 0 8px}
+.sc196 .sc196-row,.sc196-edit .sc196-row{padding:7px 0;border-top:1px solid var(--f-border,var(--sc191-border,#dce3d7));min-width:0}
+.sc196 .sc196-row>div,.sc196-edit .sc196-row>div{min-width:0}
+.sc196 .sc196-row>div:first-child{flex:1 1 135px}
+.sc196 .sc196-row>div:last-child{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px}
+.sc196 .sc196-row strong,.sc196 .sc196-row small,.sc196-edit .sc196-row small{display:block;white-space:normal;overflow-wrap:anywhere}
+.sc196 .sc196-row small{font-size:.78rem;color:var(--f-fg)}
+.sc196 .btn,.sc196-edit .btn{font-size:.83rem;min-height:44px!important;min-width:44px;white-space:normal!important;max-width:100%;text-align:center;margin:2px}
+.sc196 nav .btn{box-shadow:none;border:1px solid var(--f-border);background:var(--f-page);color:var(--f-ink)}
+.sc196 .sc196-selected .btn{background:var(--f-soft)!important;color:var(--f-ink)!important;font-weight:800;border-color:var(--f-border)}
+.sc196 .sc196-actions{justify-content:flex-start}
+.sc196 input,.sc196 select,.sc196-edit input,.sc196-edit select{width:100%;max-width:100%;min-width:0;min-height:44px}
+.sc196 label,.sc196-edit label{display:block;font-size:.82rem;margin:5px 0;min-width:0}
+.sc196 .sc196-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sc196 [hidden],.sc196-edit [hidden]{display:none!important}
+.sc196 summary,.sc196-edit summary{color:var(--f-ink);font-weight:700;padding:8px 0;min-height:40px;cursor:pointer}
+.sc196 .sc196-warn,.sc196-edit .sc196-warn{padding:6px 8px;background:#8b48291d;border-left:3px solid #ab694b;color:var(--f-ink,var(--sc191-ink,#213a30))}
+.sc196 .sc196-alert,.sc196 .sc196-alert-inline{border-left:3px solid #ab694b;background:color-mix(in srgb,var(--f-page) 92%,#bd784a)}
+.sc196 svg{display:block;max-height:180px;width:100%;color:var(--sc191-accent,#32664d)}
+.sc196 form{display:flex;flex-wrap:wrap;align-items:end;gap:7px;margin:5px 0}
+.sc196 form label{flex:1 1 120px}
+.sc196-edit .sc196-warn:empty{display:none}
+.sc196-agenda{margin:0 0 10px}
+html:has(#v-organizar:not(.hidden) .sc196) #fab,html:has(#modal:not(.hidden) .sc196) #fab{display:none!important}
+@media(max-width:420px){.sc196-heading>.btn{margin-inline:0}.sc196 .sc196-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.sc196-row>div:last-child>.btn{font-size:.76rem}.sc196 .sc196-card{padding-inline:10px}}
+html:has(#v-organizar:not(.hidden) .sc196) :is(#fab,#sc5-fab,#sc117-fab),html:has(#modal:not(.hidden) .sc196) :is(#fab,#sc5-fab,#sc117-fab){display:none!important}
+html .sc196 nav [aria-current="page"].btn{background:var(--f-soft)!important;color:var(--f-ink)!important;border-color:var(--f-border)!important;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:560px){.sc196 nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.sc196 nav .btn{width:100%;margin:0;padding:4px!important;font-size:.75rem;line-height:1.16}}
