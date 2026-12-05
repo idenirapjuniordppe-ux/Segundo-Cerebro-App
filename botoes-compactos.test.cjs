@@ -22,7 +22,7 @@ test('47 scripts internos, módulo contextual e service worker compilam sem erro
 test('O contrato da API não foi alterado e os assets estão no cache',()=>{
   assert.match(html,/var VERSAO_TELA = '2026-11-20d';/);
   assert.match(worker,/const VERSION='2026-11-20d';/);
-  assert.match(worker,/2026-11-21c-botoes/);
+  assert.match(worker,/const CACHE=PREFIX\+.*REVISION\+SUFFIX/);
   assert.match(worker,/sc-botoes-compactos\.css\?v=2026-11-21c/);
   assert.match(worker,/sc-botoes-compactos\.js\?v=2026-11-21c/);
   assert.match(html,/sc-botoes-compactos\.css\?v=2026-11-21c/);

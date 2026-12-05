@@ -27,7 +27,7 @@ async function open(browser,width,height,theme,touch=false){
  });
  await page.addInitScript(fixture=>{
   const Base=Date,t=new Base(2026,10,21,9,0).getTime();
-  window.Date=class extends Base{constructor(...a){super(...(a.length?a:[t]))}static now(){return t}};
+  window.Date=class extends Base{constructor(...a){super(...(a.length?a:[t]))}static now(){return t+Math.floor(performance.now())}};
   localStorage.setItem('sc_nov_30e','1');
   const bridge=(ok,fail)=>new Proxy({}, {get:(_,n)=>{
    if(n==='withSuccessHandler')return fn=>bridge(fn,fail);
