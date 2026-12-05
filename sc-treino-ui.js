@@ -19,7 +19,7 @@ let view='recent',selected='',metric='',query='',period='all',scope='',draft=nul
 function scoped(){const s=String(window.sc166Escopo||'');if(s!==scope){scope=s;view='recent';selected='';metric='';query='';period='all';draft=null;notice='';}return s;}
 function repaint(){window.SC126?.refresh();}
 function checkNotice(model){
- const isMine=x=>Object.keys(x?.dados||{}).some(k=>k.startsWith(K.prefix));
+ const isMine=x=>Object.keys(x?.dados||{}).some(k=>k.startsWith(K.prefix)||k.startsWith('sc198_evt_'));
  const pending=(typeof fila!=='undefined'?fila:[]).filter(isMine);
  let review=[];try{const k=typeof sc166QuarentenaKey==='function'?sc166QuarentenaKey():'';if(k){const q=JSON.parse(localStorage.getItem(k)||'[]');if(Array.isArray(q))review=q.filter(isMine);}}catch(_){}
  return (pending.length?'<p class="sc197-notice" role="status">'+pending.length+' alteração(ões) salvas neste aparelho, ainda sem confirmação do servidor.</p>':'')+
@@ -70,15 +70,15 @@ function evolution(m){
  return card('Evolução por exercício','<div class="sc197-fields">'+picks+'</div><div class="sc197-kpis"><div><span>Último · '+date(a.date,true)+'</span><b>'+e(statusValue(a[metric],metric))+'</b></div>'+
  (b?'<div><span>Anterior · '+date(b.date,true)+'</span><b>'+e(statusValue(b[metric],metric))+'</b></div>':'')+'</div>'+
  (delta!=null?empty(metric==='pace'?'Diferença de ritmo: '+(delta===0?'sem mudança':(delta>0?'+':'−')+pace(Math.abs(delta)))+'.':'Diferença: '+(delta>0?'+':'')+statusValue(delta,metric)+'.'):empty(b?'Uma das sessões não tem essa medida.':'Compare quando houver uma segunda sessão deste exercício.'))+bars(t.points,metric)+
- empty(t.type==='strength'?'Volume soma repetições × carga externa anotada. Séries sem carga entram na contagem de repetições, não no volume.':'O ritmo só é calculado quando tempo e distância foram informados.'),'sc197-hero')+
+ empty(t.type==='strength'?'Só séries de trabalho entram nestas medidas. Volume soma repetições × carga externa; séries sem carga entram apenas na contagem.':'O ritmo só é calculado quando tempo e distância foram informados.'),'sc197-hero')+
  card('Sessões com este exercício',t.points.slice(0,12).map(x=>pair(x.title,date(x.date),statusValue(x[metric],metric),button('Abrir','details',x.id))).join(''));
 }
 function html(){
- scoped();const m=current(),active=m.sessions.filter(s=>!s.archived);
+ scoped();const m=current(),active=m.sessions.filter(s=>!s.archived),plus=window.SC198UI,plusNav=plus?.nav()||'',plusPane=plus?.pane();
  return '<section class="sc197" aria-label="Treino"><header class="sc197-header"><div><small>ORGANIZAR</small><h1>Treino</h1></div>'+button('Registrar treino','new','',true)+'</header>'+
- '<nav aria-label="Áreas de Treino">'+[['recent','Resumo'],['history','Histórico'],['evolution','Evolução']].map(([k,v])=>'<button type="button" class="btn" data-sc197="tab" data-id="'+k+'"'+(view===k?' aria-current="page"':'')+'>'+v+'</button>').join('')+'</nav>'+
- checkNotice(m)+(view==='history'?history(m):view==='evolution'?evolution(m):recent(m))+
- (view==='recent'&&active.length?button('Usar o último como modelo','copy',active[0].id):'')+'</section>';
+ '<nav aria-label="Áreas de Treino">'+[['recent','Resumo'],['history','Histórico'],['evolution','Evolução']].map(([k,v])=>'<button type="button" class="btn" data-sc197="tab" data-id="'+k+'"'+(!plusPane&&view===k?' aria-current="page"':'')+'>'+v+'</button>').join('')+'</nav>'+
+ plusNav+checkNotice(m)+(plusPane||((view==='recent'?plus?.entry()||'':'')+(view==='history'?history(m):view==='evolution'?evolution(m):recent(m))))+
+ (!plusPane&&view==='recent'&&active.length?button('Usar o último como modelo','copy',active[0].id):'')+'</section>';
 }
 function get(id){return current().sessions.find(s=>s.id===id);}
 function modal(title,body,footer){
@@ -94,15 +94,16 @@ function details(id){
  (s.archived?button('Restaurar treino','restore',id,true):button('Arquivar','archive',id)+button('Editar treino','edit',id,true)));
 }
 function error(msg){const p=$('sc197-error');if(p)p.textContent=msg;else toast(msg,true);}
+function E197Tag(tag){return tag==='warmup'?'Aquecimento':tag==='drop'?'Série com redução':'Trabalho';}
 function setsHTML(sets,group){
- return sets.map((s,i)=>'<div class="sc197-set"><span class="sc197-index">'+(i+1)+'</span>'+
+ return sets.map((s,i)=>'<div class="sc197-set"><span class="sc197-index" title="'+E197Tag(s.tag)+'">'+(i+1)+'</span><input type="hidden" data-sc197-field="tag" value="'+e(s.tag||'')+'">'+
  label('Rep.', '<input class="input" inputmode="numeric" maxlength="3" data-sc197-field="reps" aria-label="Repetições, série '+(i+1)+' do exercício '+group+'" value="'+e(s.reps??'')+'">')+
  label('Carga (kg)','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="kg" aria-label="Carga em kg, série '+(i+1)+' do exercício '+group+'" value="'+e(formValue(s.kg))+'">')+
  '<button type="button" class="btn" data-sc197="remove-set" aria-label="Remover série '+(i+1)+'">×</button></div>').join('');
 }
 function fields(x){
  const group=++formNr;
- return '<fieldset class="sc197-editor-item" data-group="'+group+'"><legend>Exercício</legend>'+
+ return '<fieldset class="sc197-editor-item" data-group="'+group+'" data-sport198="'+e(x.sport||'')+'" data-laps198="'+e(JSON.stringify(x.laps||[]))+'"><legend>Exercício</legend>'+
  '<div class="sc197-fields">'+label('Nome do exercício','<input class="input" list="sc197-suggestions" maxlength="90" data-sc197-field="name" value="'+e(x.name||'')+'" placeholder="Ex.: Supino">')+
  label('Tipo','<select class="input" data-sc197-field="type"><option value="strength"'+(x.type==='strength'?' selected':'')+'>Força</option><option value="cardio"'+(x.type==='cardio'?' selected':'')+'>Cardio</option></select>')+'</div>'+
  '<div class="sc197-strength"'+(x.type==='cardio'?' hidden':'')+'><div class="sc197-sets">'+setsHTML(x.sets?.length?x.sets:[{}],group)+'</div>'+button('Adicionar série','add-set')+'</div>'+
@@ -114,7 +115,7 @@ function fields(x){
 function editor(id='',copy=false,mode='strength'){
  const s=id?get(id):null;if(id&&!s)return;
  const items=copy?s.items.map(x=>x.type==='strength'?{type:x.type,name:x.name,sets:x.sets.map(()=>({}))}:{type:x.type,name:x.name}):s?.items||[{type:mode,sets:[{}]}];
- draft={id:copy?'':id,base:copy?'':s?.rev||'',scope:scoped()};
+ draft={id:copy?'':id,base:copy?'':s?.rev||'',scope:scoped(),source:copy?null:s};
  formNr=0;const names=[...new Set(K.tracks(current().sessions).map(t=>t.name))];
  modal(s&&!copy?'Editar treino':copy?'Registrar novo treino':'Registrar treino',
  (copy?empty('Copiei os exercícios e a quantidade de séries. Preencha o que você realmente fez nesta nova sessão.'):'')+
@@ -129,8 +130,8 @@ function editor(id='',copy=false,mode='strength'){
 }
 function field(r,name){return r.querySelector('[data-sc197-field="'+name+'"]')?.value??'';}
 function readForm(){
- const item=[...document.querySelectorAll('#sc197-items fieldset')].map(r=>({type:field(r,'type'),name:field(r,'name'),minutes:field(r,'minutes'),km:field(r,'km'),sets:[...r.querySelectorAll('.sc197-set')].map(y=>({reps:field(y,'reps'),kg:field(y,'kg')}))}));
- return K.clean({title:$('sc197-title')?.value,date:$('sc197-date')?.value,minutes:$('sc197-min')?.value,effort:$('sc197-effort')?.value,notes:$('sc197-notes')?.value,items:item},today());
+ const item=[...document.querySelectorAll('#sc197-items fieldset')].map(r=>({type:field(r,'type'),name:field(r,'name'),minutes:field(r,'minutes'),km:field(r,'km'),sport:r.dataset.sport198,laps:JSON.parse(r.dataset.laps198||'[]'),sets:[...r.querySelectorAll('.sc197-set')].map(y=>({reps:field(y,'reps'),kg:field(y,'kg'),tag:field(y,'tag')}))}));
+ return K.clean({planId:draft?.source?.planId,planned:draft?.source?.planned,fingerprint:draft?.source?.fingerprint,title:$('sc197-title')?.value,date:$('sc197-date')?.value,minutes:$('sc197-min')?.value,effort:$('sc197-effort')?.value,notes:$('sc197-notes')?.value,items:item},today());
 }
 function saveEvent(id,base,session,archived){
  const payload=JSON.stringify({id,base,at:Date.now(),archived,session});
@@ -156,7 +157,7 @@ function reindex(root){
 }
 function run(b){
  const k=b.dataset.sc197,id=b.dataset.id||'';
- if(k==='tab'){view=id;repaint();return;}
+ if(k==='tab'){window.SC198UI?.resetTab();view=id;repaint();return;}
  if(k==='new')return editor();
  if(k==='details')return details(id);
  if(k==='copy')return editor(id,true);

@@ -3009,7 +3009,7 @@ function sc194Ordem(cmd){
 }
 function sc194Confirmou(cmd,r){
   if(cmd.tipo==='SALVAR_CONFIG'){
-    var moduleKeys=Object.keys(cmd.dados||{}).filter(function(k){return /^(?:sc196|sc197)_evt_/.test(k);});
+    var moduleKeys=Object.keys(cmd.dados||{}).filter(function(k){return /^(?:sc196|sc197|sc198)_evt_/.test(k);});
     if(moduleKeys.length)return !!r.config&&moduleKeys.every(function(k){return String(r.config[k]??'')===String(cmd.dados[k]);});
   }
   if(cmd.tipo!=='SALVAR'||!['tarefas','eventos'].includes(cmd.tabela))return true;
@@ -13118,7 +13118,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-12-05b";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-05c";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -13768,7 +13768,7 @@ function init(){document.documentElement.classList.add('sc126');const parent=$('
  });
  document.addEventListener('click',e=>{const b=e.target.closest('[data-sc100-task]');if(b){e.stopImmediatePropagation();detail('tarefas',b.dataset.sc100Task)}},true);
  document.addEventListener('input',e=>{if(e.target.id!=='sc129-library-query')return;const position=e.target.selectionStart;libraryQuery=e.target.value;renderLibrary();const f=$('sc129-library-query');f.focus();try{f.setSelectionRange(position,position)}catch(_){}});
- window.addEventListener('sc:conversation',transcript);window.addEventListener('pageshow',refresh);window.SC126={refresh,detail,conversation,links,tabFor,related,projectDetail,archiveNote,projectQueue,openTasks(){organize='tarefas';irPara('organizar');}};refresh();
+ window.addEventListener('sc:conversation',transcript);window.addEventListener('pageshow',refresh);window.SC126={refresh,detail,conversation,links,tabFor,related,projectDetail,archiveNote,projectQueue,openTasks(){organize='tarefas';irPara('organizar');},openTreino(){organize='treino';irPara('organizar');}};refresh();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
@@ -14985,7 +14985,13 @@ function eventWarning(id){const host=$('modal-corpo');if(!host||!$('f-ini')||!$(
 function newSlot(d,time){if(!sc120Date_(d)||min(time)===null)return;abrirEvento({data:d,inicio:time,fim:hh(Math.min(1439,min(time)+60))});}
 
 function monthly(){const first=day.slice(0,7)+'-01',last=new Date(deISO(first).getFullYear(),deISO(first).getMonth()+1,0).getDate(),pad=(deISO(first).getDay()+6)%7;let html='<div class="sc148-days">'+['S','T','Q','Q','S','S','D'].map(x=>'<span>'+x+'</span>').join('')+'<span style="grid-column:span '+Math.max(1,pad)+';'+(!pad?'display:none':'')+'"></span>';for(let i=1;i<=last;i++){const d=first.slice(0,8)+String(i).padStart(2,'0'),n=rows('tarefas').filter(t=>t.data===d&&active(t)).length+events(d).filter(e=>sc155Lifecycle(e)==='open').length;html+='<button data-sc148="date" data-day="'+d+'" data-selected="'+(d===day)+'" aria-label="'+esc(short(d))+', '+n+' itens">'+i+(n?'<small>'+n+' itens</small>':'')+'</button>';}return html+'</div>';}
-function html(){const p=detailsOpen?proposed():{reasons:[]},log=detailsOpen?SC145.read('planner-log',null):null;return '<section class="sc148-root"><div class="sc148-head"><h2>'+esc(day===hojeISO()?'Hoje':short(day))+'</h2><details class="sc182-utilities sc182-planner-tools"><summary title="Mais ações do planejamento" aria-label="Mais ações do planejamento">⋯</summary><div class="sc182-utilities-menu">'+button('Novo compromisso','new-event')+'<button type="button" class="sc160-new" data-sc160="new">Novo post-it</button>'+(view==='dia'?(window.SC170?.action('Anotar neste dia','day-note',day)||''):'')+'</div></details></div><div class="sc148-tabs" role="group" aria-label="Visualização do planner">'+[['dia','Dia'],['semana','Semana'],['mes','Mês']].map(([v,t])=>'<button data-sc148="view" data-view="'+v+'" aria-pressed="'+(v===view)+'">'+t+'</button>').join('')+'</div><div class="sc148-date">'+button('‹','prev','aria-label="Período anterior"')+'<input type="date" data-sc148-date value="'+day+'" aria-label="Dia selecionado">'+(day===hojeISO()?'':button('Hoje','today'))+button('›','next','aria-label="Próximo período"')+'</div>'+(view==='painel'?summary():view==='dia'?daily():view==='semana'?weekly():monthly())+'<details class="sc148-tools sc148-card" data-sc167-planner-tools><summary>Planejamento e ferramentas</summary><div class="sc148-actions"><button class="btn btn-p" data-sc148="plan">Planejar pendências</button>'+button('+ Tarefa','new')+button('+ Compromisso','new-event')+(window.SC170?.action('+ Bloco de tarefas','new-block',day)||'')+(SC145.read('planner-undo',null)?button('Desfazer plano','undo'):'')+'</div><div class="sc148-tools"><p class="sc148-sub">'+esc(cloudState)+' · Automação no app: '+(auto()?'ativa para tarefas flexíveis':'pausada')+'</p>'+button('Inteligência','settings')+(window.SCRegistros?.agendaAction(day)||'')+button('Painel completo','view','data-view="painel" aria-pressed="'+(view==='painel')+'"')+button('Todas as tarefas','tasks')+button('Sessões de metas','goals')+button('Rotinas','routines')+button('Progresso dos projetos','projects')+button('Revisão semanal','review')+button('Atualizar Google Agenda','reload')+(D.config.sc148_cloud_undo?button('Desfazer plano do servidor','cloud-undo'):'')+(log?'<p class="sc148-sub">'+esc(log.reason)+' · '+log.items.length+' alteração(ões). Pode desfazer se não houver edição posterior.</p>':'')+p.reasons.map(r=>'<p class="sc148-sub">'+esc(task(r.id)?.titulo||'Tarefa')+': '+esc(r.reason)+'</p>').join('')+'</div></details></section>';}
+function treinoAgendaNoPlanner(){
+ if(vistaAtual!=='agenda'||!window.SC198UI)return '';
+ if(view==='semana'){const start=monday(day);return SC198UI.agendaHTML(start,somaDias(start,6));}
+ if(view==='mes'){const start=day.slice(0,7)+'-01',last=new Date(deISO(start).getFullYear(),deISO(start).getMonth()+1,0).getDate();return SC198UI.agendaHTML(start,day.slice(0,7)+'-'+String(last).padStart(2,'0'));}
+ return SC198UI.agendaHTML(day,day);
+}
+function html(){const p=detailsOpen?proposed():{reasons:[]},log=detailsOpen?SC145.read('planner-log',null):null;return '<section class="sc148-root"><div class="sc148-head"><h2>'+esc(day===hojeISO()?'Hoje':short(day))+'</h2><details class="sc182-utilities sc182-planner-tools"><summary title="Mais ações do planejamento" aria-label="Mais ações do planejamento">⋯</summary><div class="sc182-utilities-menu">'+button('Novo compromisso','new-event')+'<button type="button" class="sc160-new" data-sc160="new">Novo post-it</button>'+(view==='dia'?(window.SC170?.action('Anotar neste dia','day-note',day)||''):'')+'</div></details></div><div class="sc148-tabs" role="group" aria-label="Visualização do planner">'+[['dia','Dia'],['semana','Semana'],['mes','Mês']].map(([v,t])=>'<button data-sc148="view" data-view="'+v+'" aria-pressed="'+(v===view)+'">'+t+'</button>').join('')+'</div><div class="sc148-date">'+button('‹','prev','aria-label="Período anterior"')+'<input type="date" data-sc148-date value="'+day+'" aria-label="Dia selecionado">'+(day===hojeISO()?'':button('Hoje','today'))+button('›','next','aria-label="Próximo período"')+'</div>'+treinoAgendaNoPlanner()+(view==='painel'?summary():view==='dia'?daily():view==='semana'?weekly():monthly())+'<details class="sc148-tools sc148-card" data-sc167-planner-tools><summary>Planejamento e ferramentas</summary><div class="sc148-actions"><button class="btn btn-p" data-sc148="plan">Planejar pendências</button>'+button('+ Tarefa','new')+button('+ Compromisso','new-event')+(window.SC170?.action('+ Bloco de tarefas','new-block',day)||'')+(SC145.read('planner-undo',null)?button('Desfazer plano','undo'):'')+'</div><div class="sc148-tools"><p class="sc148-sub">'+esc(cloudState)+' · Automação no app: '+(auto()?'ativa para tarefas flexíveis':'pausada')+'</p>'+button('Inteligência','settings')+(window.SCRegistros?.agendaAction(day)||'')+button('Painel completo','view','data-view="painel" aria-pressed="'+(view==='painel')+'"')+button('Todas as tarefas','tasks')+button('Sessões de metas','goals')+button('Rotinas','routines')+button('Progresso dos projetos','projects')+button('Revisão semanal','review')+button('Atualizar Google Agenda','reload')+(D.config.sc148_cloud_undo?button('Desfazer plano do servidor','cloud-undo'):'')+(log?'<p class="sc148-sub">'+esc(log.reason)+' · '+log.items.length+' alteração(ões). Pode desfazer se não houver edição posterior.</p>':'')+p.reasons.map(r=>'<p class="sc148-sub">'+esc(task(r.id)?.titulo||'Tarefa')+': '+esc(r.reason)+'</p>').join('')+'</div></details></section>';}
 let detailsOpen=false;const rendered=new WeakMap();
 function refresh(){
  let markup=null;
@@ -15801,7 +15807,7 @@ document.addEventListener('click',function(e){
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
 <link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-04b">
 <script src="./sc-automacoes.js?v=2026-11-30a"></script>
-<script src="./sc-aura-dashboard.js?v=2026-12-05a"></script>
+<script src="./sc-aura-dashboard.js?v=2026-12-05c"></script>
 <script src="./sc-registros-planner.js?v=2026-11-30a"></script>
 <script src="./sc-contexto.js?v=2026-12-03d"></script>
 <script src="./sc-captura-agenda.js?v=2026-12-03c"></script>
@@ -15809,7 +15815,10 @@ document.addEventListener('click',function(e){
 <script src="./sc-financas.js?v=2026-12-05a"></script>
 <script src="./sc-financas-ui.js?v=2026-12-05a"></script>
 <link rel="stylesheet" href="./sc-treino.css?v=2026-12-05b">
-<script src="./sc-treino.js?v=2026-12-05b"></script>
-<script src="./sc-treino-ui.js?v=2026-12-05b"></script>
+<script src="./sc-treino.js?v=2026-12-05c"></script>
+<script src="./sc-treino-ui.js?v=2026-12-05c"></script>
+<link rel="stylesheet" href="./sc-treino-plus.css?v=2026-12-05c">
+<script src="./sc-treino-plus.js?v=2026-12-05c"></script>
+<script src="./sc-treino-plus-ui.js?v=2026-12-05c"></script>
 </body></html>
 

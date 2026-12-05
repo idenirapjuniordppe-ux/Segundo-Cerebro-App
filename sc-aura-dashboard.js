@@ -409,7 +409,7 @@ function markup(m){
   const today=m.d===currentDay();
   const assist=today?(window.SCContexto?.next()||'')+(window.SCAutomacoes?.home()||''):'';
   const info=timeInfo(m);
-  const intro=hero(m)+'<div class="sc195-daybar">'+dayControls(m)+viewControl()+'</div>'+(window.SC196UI?.dueHTML(m.d)||'');
+  const intro=hero(m)+'<div class="sc195-daybar">'+dayControls(m)+viewControl()+'</div>'+(window.SC196UI?.dueHTML(m.d)||'')+(window.SC198UI?.todayHTML(m.d)||'');
   if(format==='essencial')return intro+'<div class="sc190-layout'+(details?' sc191-with-detail':'')+'"><div class="sc190-left">'+essentialPanel(m,info)+'</div>'+details+'</div>';
   return intro+'<div class="sc190-layout'+(details?' sc191-with-detail':'')+'"><div class="sc190-left">'+agendaPanel(m,info)+taskPanel(m)+
     '<div class="sc191-summaries">'+miniFold('habits','Hábitos',habits+' de '+m.habits.length+' feitos',habitsPanel(m))+
@@ -607,5 +607,5 @@ function changeView(value){
 }
 function asideFilter(k){return document.querySelector('#sc183-sidebar [data-sc126-organize="'+k+'"]');}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bind,{once:true});else bind();
-window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-05a'};
+window.SC190Dashboard={render,model,openDay,getDay:()=>day,version:'2026-12-05c'};
 })();

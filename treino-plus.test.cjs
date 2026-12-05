@@ -1,0 +1,47 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),{JSDOM}=require('jsdom'),K=require('./sc-treino'),P=require('./sc-treino-plus');
+const day='2026-12-05',id='1'.repeat(32);const T=P.normalize('tpl',{name:'A',items:[{type:'strength',name:'Supino',rest:'90',sets:'3',reps:'8',warm:'1'}]});
+function conf(kind,value,deleted=false,key=id,at=1){return [P.prefix+key,JSON.stringify({kind,id:key,value,at,deleted})];}
+test('ficha não vira sessão; concluir preserva apenas dados realizados e vínculo do plano',()=>{
+ const d=P.makeDraft(T,{id,plan:'2'.repeat(32),date:day,time:1000});
+ assert.equal(P.plannedSets(T),4);assert.throws(()=>P.completedDraft(d,day,2000),/Conclua/);
+ d.items[0].series[0]={status:'done',reps:10,kg:20,tag:'warmup'};d.items[0].series[1]={status:'done',reps:8,kg:30,tag:'work'};
+ d.items[0].series[2].status='skip';const s=P.completedDraft(d,day,121000);
+ assert.equal(s.planId,'2'.repeat(32));assert.equal(s.planned.total,4);assert.equal(s.minutes,2);assert.equal(P.finishCount(s),2);assert.equal(s.items[0].sets[0].tag,'warmup');
+});
+test('modelo separa cardio e mantém parciais com a duração informada',()=>{
+ const t=P.normalize('tpl',{name:'Cardio',items:[{name:'Corrida',type:'cardio',sport:'corrida',rest:'0'}]});
+ const d=P.makeDraft(t,{id,date:day,time:0});d.items[0].series[0]={status:'done',minutes:'12',km:'2',laps:[{minutes:5.5,km:1},{minutes:6.5,km:1}]};
+ const s=P.completedDraft(d,day,720000);assert.deepEqual(s.items[0],{name:'Corrida',type:'cardio',sport:'corrida',minutes:12,km:2,laps:[{minutes:5.5,km:1},{minutes:6.5,km:1}]});
+});
+test('recorde compara repetições iguais, agrupa apelidos e ignora aquecimento e variações',()=>{
+ const st=P.state(Object.fromEntries([conf('alias',{from:'supino',to:'supino barra',name:'Supino barra',type:'strength'})]));
+ const ss=[{id:'a',date:day,items:[{type:'strength',name:'Supino barra',sets:[{reps:8,kg:30},{reps:8,kg:90,tag:'warmup'},{reps:3,kg:55}]}]},
+ {id:'b',date:'2026-11-30',items:[{type:'strength',name:'Supino',sets:[{reps:8,kg:27.5},{reps:8,kg:50,tag:'drop'}]}]},
+ {id:'c',date:'2026-11-29',items:[{type:'strength',name:'Supino halteres',sets:[{reps:8,kg:40}]}]}];
+ const groups=P.recordList(st,ss);assert.equal(groups.length,2);const x=P.compare(groups.find(x=>x.key==='supino barra'),8);
+ assert.deepEqual([x.best,x.last.kg,x.previous.kg],[30,30,27.5]);assert.equal(P.compare(groups.find(x=>x.key==='supino barra'),3).best,55);
+});
+test('renomear não modifica histórico original e agenda não cria registro realizado',()=>{
+ const id2='2'.repeat(32);
+ const st=P.state(Object.fromEntries([conf('tpl',T),conf('plan',{tpl:id,date:day,time:'18:00',status:'scheduled'},false,id2)]));
+ assert.equal(st.tpl.size,1);assert.equal(st.plan.get(id2).status,'scheduled');assert.equal(K.decode({},day).sessions.length,0);
+ assert.throws(()=>P.normalize('plan',{tpl:id,date:day,time:'24:00',status:'scheduled'}),/horário/);
+});
+test('revisão semanal distingue modalidades e não conta arquivados',()=>{
+ const s=[{date:'2026-12-01',items:[{name:'Caminhada',type:'cardio',minutes:21,km:3.5}]},{date:'2026-12-03',items:[{name:'Corrida',type:'cardio',minutes:28,km:5}]},{date:day,items:[{type:'strength'}]},{date:day,archived:true,items:[{type:'cardio',minutes:99,km:55}]}];
+ const w=P.week(s,day);assert.equal(w.start,'2026-11-30');assert.equal(w.end,'2026-12-06');assert.equal(w.count,3);assert.equal(w.km,8.5);assert.equal(w.cardioMinutes,49);assert.equal(w.by.corrida.count,1);
+});
+test('TCX usa as voltas; GPX calcula sem guardar coordenadas; duplicidade vem antes de gravar',()=>{
+ const parser=new (new JSDOM('').window.DOMParser)();
+ const a=P.fromXML('<TrainingCenterDatabase xmlns="urn:tcx"><Activities><Activity Sport="Running"><Id>2026-12-05T14:00:00Z</Id><Lap StartTime="2026-12-05T14:00:00Z"><TotalTimeSeconds>330</TotalTimeSeconds><DistanceMeters>1000</DistanceMeters></Lap></Activity></Activities></TrainingCenterDatabase>',parser)[0];
+ assert.deepEqual([a.date,a.items[0].sport,a.items[0].minutes,a.items[0].km,a.items[0].laps.length],[day,'corrida',5.5,1,1]);
+ assert.equal(P.duplicate(a,[a]),true);
+ const g=P.fromXML('<gpx xmlns="urn:gpx"><trk><name>Bike</name><type>cycling</type><trkseg><trkpt lat="0" lon="0"><time>2026-12-05T15:00:00Z</time></trkpt><trkpt lat="0" lon="0.009"><time>2026-12-05T15:04:00Z</time></trkpt></trkseg></trk></gpx>',parser)[0];
+ assert.equal(g.items[0].sport,'bike');assert.equal(g.items[0].minutes,4);assert(g.items[0].km>.99);assert(!JSON.stringify(g).includes('trkpt'));
+ assert.throws(()=>P.fromXML('<!DOCTYPE gpx><gpx/>',parser),/inválido/);
+});
+test('CSV neutraliza conteúdo de fórmula e inclui informação de arquivo',()=>{
+ const s=K.clean({title:'=cmd',date:day,items:[{type:'strength',name:'Supino',sets:[{reps:8,kg:30}]}]},day);
+ assert.match(P.csv([{...s,archived:true}]),/"'=cmd"/);assert.match(P.csv([{...s,archived:true}]),/"Sim"/);
+});

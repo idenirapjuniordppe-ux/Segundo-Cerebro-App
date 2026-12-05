@@ -15,13 +15,15 @@ function entry(e){
  if(e.type==='cardio'){
   const minutes=number(e.minutes,0.01,1440),raw=String(e.km??'').trim(),km=raw?number(raw,.001,1000):null;
   if(minutes===null||raw&&km===null)throw Error('Informe um tempo válido de cardio; distância em km é opcional.');
-  return {type:'cardio',name,minutes,km};
+  const sport=['corrida','caminhada','bike','outro'].includes(e.sport)?e.sport:undefined;
+  const laps=Array.isArray(e.laps)?e.laps.slice(0,100).filter(l=>Number.isFinite(l?.minutes)&&l.minutes>0&&l.minutes<=1440&&(l.km==null||Number.isFinite(l.km)&&l.km>0&&l.km<=1000)).map(l=>({minutes:l.minutes,km:l.km??null})):[];
+  return {type:'cardio',name,minutes,km,...(sport?{sport}:{}),...(laps.length?{laps}:{})};
  }
  if(e.type!=='strength'||!Array.isArray(e.sets)||!e.sets.length||e.sets.length>24)throw Error('Inclua de 1 a 24 séries por exercício.');
  const sets=e.sets.map(s=>{
   const reps=number(s.reps,1,500,true),raw=String(s.kg??'').trim(),kg=raw?number(raw,0,2000):null;
   if(reps===null||raw&&kg===null)throw Error('Confira repetições inteiras e carga em kg. Deixe a carga em branco quando não se aplicar.');
-  return {reps,kg};
+  return {reps,kg,...(['warmup','drop'].includes(s.tag)?{tag:s.tag}:{})};
  });
  return {type:'strength',name,sets};
 }
@@ -31,7 +33,11 @@ function clean(s,today){
  if(!title||!iso(date)||date>today)throw Error('Informe um nome e uma data até hoje.');
  if(duration&&minutes===null||effort&&rpe===null)throw Error('Confira a duração e a percepção de esforço (1 a 10).');
  if(!Array.isArray(s.items)||s.items.length<1||s.items.length>40)throw Error('Informe de 1 a 40 exercícios.');
- return {title,date,minutes,effort:rpe,notes:String(s.notes??'').trim().slice(0,1500),items:s.items.map(entry)};
+ const out={title,date,minutes,effort:rpe,notes:String(s.notes??'').trim().slice(0,1500),items:s.items.map(entry)};
+ if(typeof s.planId==='string'&&/^[a-f0-9]{32}$/.test(s.planId))out.planId=s.planId;
+ if(typeof s.fingerprint==='string'&&s.fingerprint.length<150)out.fingerprint=s.fingerprint;
+ if(s.planned&&Number.isInteger(s.planned.total)&&s.planned.total>0&&s.planned.total<=960)out.planned={total:s.planned.total,template:String(s.planned.template||'').slice(0,100)};
+ return out;
 }
 function decode(cfg={},today){
  const groups=new Map();
@@ -66,7 +72,7 @@ function tracks(sessions){
     const km=s.entries.every(e=>e.km!=null)?s.entries.reduce((n,e)=>n+e.km,0):null;
     return {date:s.date,id:s.id,title:s.title,minutes,km,pace:km?minutes/km:null};
    }
-   const sets=s.entries.flatMap(e=>e.sets);
+   const sets=s.entries.flatMap(e=>e.sets).filter(z=>(z.tag||'work')==='work');
    const loaded=sets.filter(x=>x.kg!==null);
    return {date:s.date,id:s.id,title:s.title,sets:sets.length,reps:sets.reduce((n,x)=>n+x.reps,0),top:loaded.length?Math.max(...loaded.map(x=>x.kg)):null,volume:loaded.length?loaded.reduce((n,x)=>n+x.reps*x.kg,0):null};
   });
