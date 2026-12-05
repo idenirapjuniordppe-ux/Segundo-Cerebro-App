@@ -124,9 +124,10 @@ function editor(id='',copy=false,mode='strength'){
  label('Duração (min), opcional',input('sc197-min',copy?'':formValue(s?.minutes),'inputmode="decimal" maxlength="8"'))+'</div>'+
  label('Percepção de esforço, opcional (1–10)',input('sc197-effort',copy?'':s?.effort,'inputmode="numeric" maxlength="2"'))+
  '<datalist id="sc197-suggestions">'+names.map(x=>'<option value="'+e(x)+'">').join('')+'</datalist>'+
- '<div id="sc197-items">'+items.map(fields).join('')+'</div><div class="sc197-actions">'+button('+ Exercício de força','add-item','strength')+button('+ Cardio','add-item','cardio')+'</div>'+
+ '<p class="sc197-note">Use <strong>Adicionar exercício</strong> abaixo para incluir outro movimento. Cada exercício tem suas próprias séries.</p><p id="sc197-item-count" class="sc197-note" role="status">'+items.length+' exercício(s)</p>'+
+ '<div id="sc197-items">'+items.map(fields).join('')+'</div>'+
  label('Observações, opcionais','<textarea id="sc197-notes" class="input" rows="2" maxlength="1500">'+e(copy?'':s?.notes)+'</textarea>'),
- button('Salvar treino','save','',true));
+ button('Adicionar exercício','add-item','strength')+button('Salvar treino','save','',true));
 }
 function field(r,name){return r.querySelector('[data-sc197-field="'+name+'"]')?.value??'';}
 function readForm(){
@@ -165,8 +166,8 @@ function run(b){
  if(k==='archive'||k==='restore')return archive(id,k==='archive');
  if(k==='save')return save();
  const list=$('sc197-items'),item=b.closest('fieldset');
- if(k==='add-item'&&list){if(list.children.length>=40)throw Error('Limite de 40 exercícios por sessão.');list.insertAdjacentHTML('beforeend',fields({type:id,sets:[{}]}));list.lastElementChild.querySelector('input')?.focus();}
- if(k==='remove-item'&&item){if(list.children.length<=1)throw Error('Mantenha pelo menos um exercício.');item.remove();}
+ if(k==='add-item'&&list){if(list.children.length>=40)throw Error('Limite de 40 exercícios por sessão.');list.insertAdjacentHTML('beforeend',fields({type:id,sets:[{}]}));$('sc197-item-count').textContent=list.children.length+' exercício(s)';list.lastElementChild.querySelector('input')?.focus();}
+ if(k==='remove-item'&&item){if(list.children.length<=1)throw Error('Mantenha pelo menos um exercício.');item.remove();$('sc197-item-count').textContent=list.children.length+' exercício(s)';}
  if(k==='add-set'&&item){const sets=item.querySelector('.sc197-sets');if(sets.children.length>=24)throw Error('Limite de 24 séries por exercício.');sets.insertAdjacentHTML('beforeend',setsHTML([{}],item.dataset.group));reindex(item);sets.lastElementChild.querySelector('input')?.focus();}
  if(k==='remove-set'&&item){const row=b.closest('.sc197-set');if(row.parentNode.children.length<=1)throw Error('Mantenha pelo menos uma série.');row.remove();reindex(item);}
 }

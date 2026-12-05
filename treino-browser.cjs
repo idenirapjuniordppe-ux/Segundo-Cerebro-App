@@ -74,7 +74,7 @@ try{
  await fill('title','Treino A');await fill('date','2026-11-20');await fill('min','45');
  await field(0,'name').fill('Supino');await field(0,'reps').fill('10');await field(0,'kg').fill('25');
  await m('Adicionar série');await field(0,'reps').nth(1).fill('8');await field(0,'kg').nth(1).fill('27,5');
- await m('+ Cardio');await field(1,'name').fill('Corrida');await field(1,'minutes').fill('30');await field(1,'km').fill('5');
+ await m('Adicionar exercício');await field(1,'type').selectOption('cardio');await field(1,'name').fill('Corrida');await field(1,'minutes').fill('30');await field(1,'km').fill('5');
  await ctx.setOffline(true);await m('Salvar treino');
  await panel.getByText(/ainda sem confirmação do servidor/).waitFor();
  assert.equal(await page.evaluate(()=>SC197.decode(D.config,hojeISO()).sessions.length),1);

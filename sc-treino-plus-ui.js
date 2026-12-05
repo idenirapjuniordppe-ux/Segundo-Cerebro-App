@@ -109,8 +109,8 @@ function tplEdit(id){
  const t=model().tpl.get(id);tplEditorId=id;
  modal(t?'Editar ficha':'Criar ficha',label('Nome da ficha',input('sc198-name',t?.name,'maxlength="90" placeholder="Ex.: Ficha A · Superior"'))+
  label('Nota da ficha (opcional)',input('sc198-notes',t?.notes,'maxlength="1000"'))+
- '<div id="sc198-tpl-items">'+(t?.items||[{}]).map(tplItem).join('')+'</div>'+B('+ Exercício','tpl-add')+
- note('Séries e cargas só entram no histórico quando forem realizadas.'),B('Salvar ficha','save-template','',true));
+ note('Use Adicionar exercício para incluir outro movimento. Séries e cargas só entram no histórico quando forem realizadas.')+
+ '<div id="sc198-tpl-items">'+(t?.items||[{}]).map(tplItem).join('')+'</div>',B('Adicionar exercício','tpl-add')+B('Salvar ficha','save-template','',true));
 }
 function schedule(id,entryId=''){
  const st=model(),p=st.plan.get(entryId),t=st.tpl.get(id||p?.tpl);if(!t)return;
@@ -129,6 +129,8 @@ function start(id,plan=''){
  put(P.makeDraft(t,{id:uuid(),plan,date:today(),time:now}));openInTrain('live');
 }
 function currentIndex(d){
+ const focused=Number.isInteger(d.focus)?d.items[d.focus]:null;
+ if(focused){const j=focused.series.findIndex(x=>x.status==='todo');if(j>=0)return [d.focus,j];}
  for(let i=0;i<d.items.length;i++){const j=d.items[i].series.findIndex(s=>s.status==='todo');if(j>=0)return [i,j];}return [-1,-1];
 }
 function reference(x){
@@ -166,14 +168,26 @@ function live(){
     (x.type==='cardio'&&s.status!=='done'?B('Parciais','live-laps',idx):'')+'</div></details>';
   }).join('');
   return '<details class="sc198-group" data-open198="'+i+'" '+(open?'open':'')+'>'+heading+'<div>'+reference(x)+group+
-   '<div class="sc198-actions">'+(i?B('Subir exercício','live-up',i):'')+(i<d.items.length-1?B('Descer exercício','live-down',i):'')+'</div></div></details>';
+   '<div class="sc198-actions">'+(x.type==='strength'?B('Adicionar série','live-add-set',i):'')+(i?B('Subir exercício','live-up',i):'')+(i<d.items.length-1?B('Descer exercício','live-down',i):'')+'</div></div></details>';
  }).join('');
  return card(d.template,row(d.pausedAt?'Sessão pausada':'Sessão em andamento','Rascunho permanece neste aparelho',mm(elapsed)+' min')+
  '<p class="sc197-note">'+done+' de '+all+' atividades/séries concluídas. As puladas e as em aberto não entram no histórico.</p>'+
  '<p id="sc198-err" role="alert">'+E(failing)+'</p>'+(d.notes?note('Nota da ficha: '+d.notes):'')+
- '<div class="sc198-actions">'+B(d.pausedAt?'Retomar':'Pausar','pause')+B('Finalizar treino','finish','',true)+B('Descartar rascunho','discard')+'</div>','sc197-hero')+
+ '<div class="sc198-actions">'+B('Adicionar exercício','live-exercise','',true)+B(d.pausedAt?'Retomar':'Pausar','pause')+B('Finalizar treino','finish')+B('Descartar rascunho','discard')+'</div>','sc197-hero')+
  card('Descanso','<div class="sc197-row"><div><b class="sc198-clock" id="sc198-timer" data-end="'+d.deadline+'">'+mm(d.deadline?(d.deadline-Date.now())/1000:0)+'</b><small id="sc198-timer-hint">'+(d.deadline?'Temporizador da série':'Começa ao concluir uma série com descanso definido')+'</small></div>'+
  '<div class="sc198-actions">'+B('+ 15 s','plus-rest')+B('Encerrar','stop-rest')+'</div></div>')+card(cur?'Agora: '+cur.name:'Séries revisadas',upcoming);
+}
+function liveExercise(){
+ if(!draft())return;
+ modal('Adicionar exercício ao treino',label('Nome do exercício',input('sc198-live-name','','maxlength="90" placeholder="Ex.: Remada sentada"'))+
+ label('Tipo',select('sc198-live-type',[['strength','Força'],['cardio','Cardio']],'strength'))+
+ '<div id="sc198-live-extra-strength">'+label('Quantidade de séries',input('sc198-live-count','1','inputmode="numeric" maxlength="2"'))+'</div>'+
+ '<div id="sc198-live-extra-sport" hidden>'+label('Modalidade',select('sc198-live-sport',Object.entries(sportLabels),'outro'))+'</div>'+
+ label('Descanso (segundos)',input('sc198-live-rest','90','inputmode="numeric" maxlength="3"'))+
+ note('O novo exercício entra no rascunho. O que já foi registrado continua como está.'),B('Incluir exercício','live-save-exercise','',true));
+}
+function focusExercise(i){
+ requestAnimationFrame(()=>{const g=document.querySelector('#v-organizar .sc198-group[data-open198="'+i+'"]');if(!g)return;g.open=true;g.scrollIntoView({block:'center'});});
 }
 function getLiveIndex(d,id){const [i,j]=String(id).split(':').map(Number);return [d.items[i],d.items[i]?.series[j]];}
 function liveOperation(k,id){
@@ -190,7 +204,7 @@ function liveOperation(k,id){
  else if(k==='stop-rest')d.deadline=0;
  else if(k==='live-up'||k==='live-down'){
   const i=Number(id),j=i+(k==='live-up'?-1:1);
-  if(d.items[i]&&d.items[j])[d.items[i],d.items[j]]=[d.items[j],d.items[i]];
+  if(d.items[i]&&d.items[j]){[d.items[i],d.items[j]]=[d.items[j],d.items[i]];if(d.focus===i)d.focus=j;else if(d.focus===j)d.focus=i;}
  }
  else if(k==='discard'){if(confirm('Descartar o rascunho local? Nenhuma sessão será criada.')){put(null);show('Rascunho descartado.');}return;}
  else if(k==='finish'){
@@ -238,7 +252,7 @@ function detail(id){
   row(x.name,sportLabels[x.sport]||'Cardio',num(x.minutes)+' min'+(x.km==null?'':' · '+num(x.km,3)+' km'))).join('');
  const lapRows=s.items.filter(x=>x.type==='cardio'&&x.laps?.length).map(x=>'<h3>'+E(x.name)+' · Parciais</h3>'+x.laps.map((l,i)=>row('Parcial '+(i+1),l.km==null?'Distância não informada':num(l.km,3)+' km',mm(l.minutes*60))).join('')).join('');
  modal(s.title, note(dd(s.date)+(s.minutes==null?'':' · '+num(s.minutes)+' min'))+
- (s.planned?row('Planejado × realizado','Aquecimento, séries de trabalho e cardio quando aplicável',count+' de '+s.planned.total):'')+rows+lapRows+(s.notes?note(s.notes):''));
+ (s.planned?row('Planejado × realizado','Aquecimento, séries de trabalho e cardio quando aplicável',count>s.planned.total?count+' realizadas · '+s.planned.total+' previstas':count+' de '+s.planned.total):'')+rows+lapRows+(s.notes?note(s.notes):''));
 }
 function weekly(){
  const day=weekDay||today(),ss=sessions(),w=P.week(ss,day),st=model(),g=[...st.goal.values()][0];
@@ -354,6 +368,16 @@ function run(k,id,b){
  }
  if(k==='start')return start(id);
  if(k==='start-plan')return start('',id);
+ if(k==='live-exercise')return liveExercise();
+ if(k==='live-save-exercise'){
+  const d=draft();if(!d)return;
+  const updated=P.addExercise(d,{type:V('sc198-live-type'),name:V('sc198-live-name'),sport:V('sc198-live-sport'),sets:V('sc198-live-count'),reps:1,warm:0,rest:V('sc198-live-rest')});
+  put(updated);fecharModal();show('Exercício incluído no treino em andamento.');focusExercise(updated.focus);return;
+ }
+ if(k==='live-add-set'){
+  const d=draft();if(!d)return;
+  const updated=P.addSet(d,Number(id));put(updated);show('Série incluída neste exercício.');focusExercise(updated.focus);return;
+ }
  if(k==='live-laps')return lapForm(id);
  if(k==='save-laps')return saveLaps(id);
  if(['done','skip','redo','pause','plus-rest','stop-rest','live-up','live-down','discard','finish'].includes(k))return liveOperation(k,id);
@@ -386,6 +410,7 @@ document.addEventListener('input',ev=>{
 });
 document.addEventListener('change',async ev=>{
  const t=ev.target;
+ if(t.id==='sc198-live-type'){$('sc198-live-extra-strength').hidden=t.value==='cardio';$('sc198-live-extra-sport').hidden=t.value!=='cardio';}
  if(t.dataset.k198==='type'){const f=t.closest('fieldset');f.querySelector('.sc198-lift').hidden=t.value==='cardio';f.querySelector('.sc198-sport').hidden=t.value!=='cardio';}
  if(t.id==='sc198-record'||t.id==='sc198-reps'){if(t.id==='sc198-record'){track=t.value;reps='';}else reps=t.value;repaint();$(t.id)?.focus();}
  if(t.id==='sc198-file'&&t.files?.[0]){

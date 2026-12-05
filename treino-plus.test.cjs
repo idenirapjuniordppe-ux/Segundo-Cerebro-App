@@ -45,3 +45,13 @@ test('CSV neutraliza conteúdo de fórmula e inclui informação de arquivo',()=
  const s=K.clean({title:'=cmd',date:day,items:[{type:'strength',name:'Supino',sets:[{reps:8,kg:30}]}]},day);
  assert.match(P.csv([{...s,archived:true}]),/"'=cmd"/);assert.match(P.csv([{...s,archived:true}]),/"Sim"/);
 });
+test('exercícios extras e novas séries não alteram dados anteriores nem o total original da ficha',()=>{
+ const d=P.makeDraft(T,{id,date:day,time:1000});d.items[0].series[1]={status:'done',reps:'8',kg:'30',tag:'work'};
+ const a=P.addExercise(d,{type:'strength',name:'Remada',sets:1,reps:1,warm:0,rest:60});
+ assert.equal(a.focus,1);assert.equal(a.items.length,2);assert.equal(d.items.length,1);
+ assert.equal(a.items[0].series[1].kg,'30');
+ const b=P.addSet(a,1);assert.equal(b.items[1].series.length,2);assert.equal(b.items[1].series[0].status,'todo');
+ b.items[1].series[0]={status:'done',reps:'9',kg:'22,5',tag:'work'};
+ const s=P.completedDraft(b,day,121000);assert.equal(s.planned.total,4);
+ assert.deepEqual(s.items.map(x=>[x.name,x.sets.length,x.sets[0].kg]),[['Supino',1,30],['Remada',1,22.5]]);
+});
