@@ -91,8 +91,13 @@ try{
  assert.match(await panel.innerText(),/30 kg/);assert.match(await panel.innerText(),/27,5 kg/);
  if(process.env.TREINO_SCREENSHOT){await page.locator('#sc197-exercise').evaluate(x=>x.blur());await page.waitForTimeout(1600);await page.evaluate(()=>window.scrollTo(0,0));await page.screenshot({path:process.env.TREINO_SCREENSHOT,animations:'disabled'});}
  await panel.locator('#sc197-exercise').selectOption('cardio:corrida');await panel.locator('#sc197-metric').selectOption('pace');assert.match(await panel.innerText(),/5:36 min\/km/);
- await c('Histórico');await cByRow(panel,'21/11/2026');await m('Editar treino');await fill('title','Treino A revisado');await m('Salvar treino');await ack();
- await cByRow(panel,'21/11/2026');await m('Arquivar');await ack();await c('Ver arquivado');await m('Restaurar treino');await ack();
+ await c('Histórico');await cByRow(panel,'21/11/2026');await m('Editar treino');await fill('title','Treino A revisado');
+ await field(0,'name').fill('Afundo Smith');await field(0,'qty').fill('3');await field(0,'reps').fill('6-8');await field(0,'kg').fill('40');
+ await m('Salvar treino');await ack();
+ assert.deepEqual(await page.evaluate(()=>{
+   const a=SC197.decode(D.config,hojeISO()).sessions.find(x=>x.title==='Treino A revisado');return a.items[0].sets.map(z=>[z.reps,z.kg]);
+ }),[['6-8',40],['6-8',40],['6-8',40]]);
+ await cByRow(panel,'21/11/2026');assert.match(await modal.innerText(),/3 séries × 6-8 rep\. × 40 kg/);await m('Arquivar');await ack();await c('Ver arquivado');await m('Restaurar treino');await ack();
  await panel.getByText('Treino A revisado',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>SC197.decode(D.config,hojeISO()).sessions.filter(x=>!x.archived).length),2);
  assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+1);

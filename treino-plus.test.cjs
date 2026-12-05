@@ -86,3 +86,19 @@ test('alterar quantidade de bloco ao vivo preserva séries concluídas',()=>{
  assert.equal(n.items[0].series[1].status,'done');assert.equal(n.items[0].series[4].kg,'30');
  const m=P.resizeBlock(n,0,1,5,1);assert.equal(m.items[0].series.length,2);assert.equal(m.items[0].series[1].status,'done');
 });
+test('6-8 é salvo como faixa, sem inventar repetições ou recorde exato',()=>{
+ const result=K.clean({title:'Treino A',date:day,items:[{type:'strength',name:'Afundo Smith',sets:K.expandBlocks([{qty:'3',reps:'6-8',kg:'40'}])}]},day);
+ const ex=result.items[0];
+ assert.deepEqual(ex.sets,[{reps:'6-8',kg:40},{reps:'6-8',kg:40},{reps:'6-8',kg:40}]);
+ assert.equal(K.seriesBlocks(ex.sets)[0].qty,3);
+ const points=K.tracks([{...result,id,archived:false}])[0].points[0];
+ assert.deepEqual([points.reps,points.repsRange,points.volume,points.volumeRange,points.top],[null,[18,24],null,[720,960],40]);
+ assert.equal(P.recordList(P.state(),[{...result,id,archived:false}]).length,0);
+ assert.match(P.csv([result]),/"6-8"/);
+ assert.deepEqual(['6–8','6 — 8','6-8','8-8','8-6','6-0','6-501','6 a','8,0'].map(K.repetitions),['6-8','6-8','6-8',8,null,null,null,null,8]);
+ const t=P.normalize('tpl',{name:'Ficha A',items:[{name:'Afundo Smith',type:'strength',sets:3,reps:'6-8',kg:40,warm:0,rest:60}]});
+ const d=P.makeDraft(t,{id,date:day,time:1000});
+ assert.equal(d.items[0].series[0].reps,'6-8');
+ d.items[0].series.forEach(x=>x.status='done');
+ assert.equal(P.completedDraft(d,day,61000).items[0].sets[0].reps,'6-8');
+});

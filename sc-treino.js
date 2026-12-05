@@ -9,6 +9,19 @@ function number(s,min,max,int=false){
  if(!/^\d+(?:\.\d{1,3})?$/.test(x))return null;
  const n=Number(x);return Number.isFinite(n)&&n>=min&&n<=max&&(!int||Number.isInteger(n))?n:null;
 }
+function repetitions(value){
+ const single=number(value,1,500,true);
+ if(single!==null)return single;
+ const x=String(value??'').trim().match(/^(\d{1,3})\s*[-‐‑‒–—−]\s*(\d{1,3})$/u);
+ if(!x)return null;
+ const lo=Number(x[1]),hi=Number(x[2]);
+ if(lo<1||hi>500||lo>hi)return null;
+ return lo===hi?lo:lo+'-'+hi;
+}
+function repBounds(value){
+ const r=repetitions(value);
+ return r===null?null:typeof r==='number'?[r,r]:r.split('-').map(Number);
+}
 function seriesCount(value,max=24){
  const x=String(value??'').trim().match(/^(\d{1,2})\s*[x×]?$/i);
  const n=x?Number(x[1]):0;
@@ -18,7 +31,7 @@ function seriesBlocks(sets){
  const out=[];
  const token=v=>{const n=number(v,0,99999);return n===null?String(v??'').trim():String(n);};
  for(let i=0;i<sets.length;i++){
-  const z=sets[i],tag=z.tag||'work',key=JSON.stringify([tag,token(z.reps),token(z.kg)]);
+  const z=sets[i],tag=z.tag||'work',key=JSON.stringify([tag,repetitions(z.reps)??token(z.reps),token(z.kg)]);
   const last=out.at(-1);
   if(last?.key===key){last.qty++;last.end++;}
   else out.push({key,start:i,end:i+1,qty:1,reps:z.reps??'',kg:z.kg??'',tag});
@@ -46,8 +59,8 @@ function entry(e){
  }
  if(e.type!=='strength'||!Array.isArray(e.sets)||!e.sets.length||e.sets.length>24)throw Error('Inclua de 1 a 24 séries por exercício.');
  const sets=e.sets.map(s=>{
-  const reps=number(s.reps,1,500,true),raw=String(s.kg??'').trim(),kg=raw?number(raw,0,2000):null;
-  if(reps===null||raw&&kg===null)throw Error('Confira repetições inteiras e carga em kg. Deixe a carga em branco quando não se aplicar.');
+  const reps=repetitions(s.reps),raw=String(s.kg??'').trim(),kg=raw?number(raw,0,2000):null;
+  if(reps===null||raw&&kg===null)throw Error('Confira as repetições (um número ou uma faixa, como 6-8) e o peso em kg. Deixe o peso em branco quando não se aplicar.');
   return {reps,kg,...(['warmup','drop'].includes(s.tag)?{tag:s.tag}:{})};
  });
  return {type:'strength',name,sets};
@@ -99,7 +112,15 @@ function tracks(sessions){
    }
    const sets=s.entries.flatMap(e=>e.sets).filter(z=>(z.tag||'work')==='work');
    const loaded=sets.filter(x=>x.kg!==null);
-   return {date:s.date,id:s.id,title:s.title,sets:sets.length,reps:sets.reduce((n,x)=>n+x.reps,0),top:loaded.length?Math.max(...loaded.map(x=>x.kg)):null,volume:loaded.length?loaded.reduce((n,x)=>n+x.reps*x.kg,0):null};
+   const sum=(rows,weighted)=>rows.reduce(([a,b],x)=>{
+    const [l,h]=repBounds(x.reps)||[0,0],kg=weighted?x.kg:1;
+    return [a+l*kg,b+h*kg];
+   },[0,0]);
+   const [repMin,repMax]=sum(sets,false),[volMin,volMax]=loaded.length?sum(loaded,true):[null,null];
+   return {date:s.date,id:s.id,title:s.title,sets:sets.length,reps:repMin===repMax?repMin:null,
+    ...(repMin!==repMax?{repsRange:[repMin,repMax]}:{}),
+    top:loaded.length?Math.max(...loaded.map(x=>x.kg)):null,volume:volMin===volMax?volMin:null,
+    ...(volMin!==volMax?{volumeRange:[volMin,volMax]}:{})};
   });
   return {id:t.id,type:t.type,name:t.name,points};
  });
@@ -114,5 +135,5 @@ function stats(all,today){
  });
  return {last7:week.length,last28:last28.length,minutes:last28.reduce((n,s)=>n+(s.minutes??0),0),blocks};
 }
-return {prefix,iso,add,norm,number,seriesCount,seriesBlocks,expandBlocks,clean,decode,tracks,stats};
+return {prefix,iso,add,norm,number,repetitions,repBounds,seriesCount,seriesBlocks,expandBlocks,clean,decode,tracks,stats};
 });

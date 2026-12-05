@@ -100,7 +100,7 @@ function tplItem(x={}){
  label('Descanso (segundos)',input('',x.rest??90,'data-k198="rest" inputmode="numeric" maxlength="3"'))+'</div>'+
  '<div class="sc198-lift sc197-fields" '+(x.type==='cardio'?'hidden':'')+'>'+
  label('Séries de trabalho',input('',x.sets??3,'data-k198="sets" inputmode="text" maxlength="5" placeholder="Ex.: 4×"'))+
- label('Repetições previstas',input('',x.reps??8,'data-k198="reps" inputmode="numeric" maxlength="3"'))+
+ label('Repetições previstas',input('',x.reps??8,'data-k198="reps" inputmode="text" maxlength="14" placeholder="Ex.: 6-8"'))+
  label('Peso previsto (kg)',input('',x.kg??'','data-k198="kg" inputmode="decimal" maxlength="8"'))+
  label('Séries de aquecimento',input('',x.warm??0,'data-k198="warm" inputmode="numeric" maxlength="1"'))+'</div>'+
  '<div class="sc198-sport" '+(x.type!=='cardio'?'hidden':'')+'>'+label('Modalidade',select('',Object.entries(sportLabels),x.sport||'outro','data-k198="sport"'))+'</div>'+
@@ -140,13 +140,13 @@ function reference(x){
   const e=s.items.filter(item=>item.type===x.type&&P.aliasFor(st,x.type,item.name).key===key);
   if(!e.length)continue;
   if(x.type==='cardio'){const z=e[0];return dateRef(s.date,num(z.minutes)+' min'+(z.km!=null?' · '+num(z.km,3)+' km':''));}
-  const sets=e.flatMap(z=>z.sets.filter(p=>(p.tag||'work')==='work'));if(sets.length){const best=sets.sort((a,b)=>(b.kg??-1)-(a.kg??-1)||b.reps-a.reps)[0];return dateRef(s.date,(best.kg==null?'':num(best.kg)+' kg × ')+best.reps+' rep.');}
+  const sets=e.flatMap(z=>z.sets.filter(p=>(p.tag||'work')==='work'));if(sets.length){const best=sets.sort((a,b)=>(b.kg??-1)-(a.kg??-1)||(K.repBounds(b.reps)?.[1]||0)-(K.repBounds(a.reps)?.[1]||0))[0];return dateRef(s.date,(best.kg==null?'':num(best.kg)+' kg × ')+best.reps+' rep.');}
  }
  return '';
 }
 function dateRef(d,s){return row('Sessão anterior',dd(d),s);}
 function fieldOnLive(labelText,key,idx,value,inputMode,locked=false){
- return label(labelText,'<input class="input" maxlength="10" value="'+E(value)+'" inputmode="'+inputMode+'" data-live198="'+key+'" data-idx198="'+idx+'" '+(locked?'disabled':'')+'>');
+ return label(labelText,'<input class="input" maxlength="14" value="'+E(value)+'" inputmode="'+inputMode+'" data-live198="'+key+'" data-idx198="'+idx+'" '+(locked?'disabled':'')+'>');
 }
 function strengthBlocks(x,i,open,jx){
  return K.seriesBlocks(x.series).map(g=>{
@@ -157,7 +157,7 @@ function strengthBlocks(x,i,open,jx){
   return '<details class="sc198-series sc198-block '+(isCurrent?'sc198-current':'')+'" '+(isCurrent?'open':'')+' data-block198="'+range+'"><summary>'+E(headline)+(g.tag==='work'?'':' · '+E(tags[g.tag]||g.tag))+'</summary>'+
    '<p class="sc197-note">'+done+' de '+g.qty+' concluídas'+(skipped?' · '+skipped+' pulada(s)':'')+'</p>'+
    (todo?'<div class="sc197-block-fields">'+label('Séries',input('sc198-qty-'+i+'-'+g.start,g.qty,'inputmode="text" maxlength="5" data-live-qty198'))+
-    fieldOnLive('Repetições','reps',range,g.reps,'numeric')+fieldOnLive('Peso (kg)','kg',range,g.kg,'decimal')+
+    fieldOnLive('Repetições','reps',range,g.reps,'text')+fieldOnLive('Peso (kg)','kg',range,g.kg,'decimal')+
     '</div><details class="sc198-set-options"><summary>Tipo de série</summary>'+label('Tipo',select('',Object.entries(tags),g.tag,'data-live198="tag" data-idx198="'+range+'"'))+'</details>':'')+
    '<div class="sc198-actions">'+(todo?B(todo>1?'Concluir bloco':'Concluir','finish-block',range,true)+(todo>1?B('Concluir 1 série','finish-one',range):'')+
     B('Pular 1 série','skip-one',range)+B('Aplicar quantidade','resize-block',range,false,'hidden'):'')+
@@ -197,7 +197,7 @@ function liveExercise(){
  modal('Adicionar exercício ao treino',label('Nome do exercício',input('sc198-live-name','','maxlength="90" placeholder="Ex.: Remada sentada"'))+
  label('Tipo',select('sc198-live-type',[['strength','Força'],['cardio','Cardio']],'strength'))+
  '<div id="sc198-live-extra-strength" class="sc197-block-fields">'+label('Séries',input('sc198-live-count','1','inputmode="text" maxlength="5" placeholder="Ex.: 4×"'))+
- label('Repetições',input('sc198-live-reps','','inputmode="numeric" maxlength="3"'))+
+ label('Repetições',input('sc198-live-reps','','inputmode="text" maxlength="14" placeholder="6-8"'))+
  label('Peso (kg)',input('sc198-live-kg','','inputmode="decimal" maxlength="8"'))+'</div>'+
  '<div id="sc198-live-extra-sport" hidden>'+label('Modalidade',select('sc198-live-sport',Object.entries(sportLabels),'outro'))+'</div>'+
  label('Descanso (segundos)',input('sc198-live-rest','90','inputmode="numeric" maxlength="3"'))+
@@ -273,7 +273,7 @@ function saveLaps(id){
 }
 function records(){
  const all=P.recordList(model(),sessions());
- if(!all.length)return card('Recordes por repetições',note('Registre uma série de trabalho com carga para começar a comparação.')+B('Unir nomes do mesmo exercício','alias'));
+ if(!all.length)return card('Recordes por repetições',note('Registre uma série de trabalho com carga e repetições exatas. As faixas ficam no histórico, mas não entram nos recordes por repetições.')+B('Unir nomes do mesmo exercício','alias'));
  const t=all.find(x=>x.key===track)||all[0];track=t.key;const values=[...new Set(t.points.map(z=>z.reps))].sort((a,b)=>a-b);
  if(!values.includes(Number(reps)))reps=String(values.includes(8)?8:values[0]);
  const x=P.compare(t,Number(reps)),mx=Math.max(x.best||0,1);
@@ -451,7 +451,7 @@ document.addEventListener('input',ev=>{
  const field=t.dataset.live198;if(!['minutes','km','reps','kg','tag'].includes(field))return;
  if(field==='tag'&&!P.setTags.includes(t.value))return;
  const rows=Number.isInteger(end)?x.series.slice(j,end):[x.series[j]];
- rows.filter(z=>z.status==='todo').forEach(z=>{z[field]=String(t.value).slice(0,10);});
+ rows.filter(z=>z.status==='todo').forEach(z=>{z[field]=String(t.value).slice(0,14);});
  try{put(d);const area=$('sc198-err');if(area)area.textContent='';}catch(e){msg(e.message);}
 });
 document.addEventListener('change',async ev=>{

@@ -53,10 +53,15 @@ function statusValue(value,key){
  if(value==null)return '—';
  return n(value,2)+(key==='top'?' kg':key==='volume'?' kg × rep.':key==='km'?' km':key==='minutes'?' min':'');
 }
+function measured(p,key){
+ const range=p[key+'Range'];
+ if(range)return n(range[0],2)+'–'+n(range[1],2)+(key==='volume'?' kg × rep.':' rep.');
+ return statusValue(p[key],key);
+}
 function bars(points,key){
  const p=points.slice(0,6).reverse(),values=p.map(x=>x[key]).filter(x=>x!=null),max=Math.max(1,...values);
- if(!values.length)return empty('Nenhum valor informado para esta medida.');
- return '<ol class="sc197-bars" aria-label="Medições por treino">'+p.map(x=>'<li><span>'+date(x.date,true)+'</span><div aria-hidden="true"><i style="width:'+(x[key]==null?0:Math.min(100,Math.max(0,x[key]/max*100))).toFixed(1)+'%"></i></div><strong>'+e(statusValue(x[key],key))+'</strong></li>').join('')+'</ol>';
+ if(!values.length)return empty(p.some(x=>x[key+'Range'])?'As faixas aparecem como intervalos, sem barras de valor exato.':'Nenhum valor informado para esta medida.');
+ return '<ol class="sc197-bars" aria-label="Medições por treino">'+p.map(x=>'<li><span>'+date(x.date,true)+'</span><div aria-hidden="true"><i style="width:'+(x[key]==null?0:Math.min(100,Math.max(0,x[key]/max*100))).toFixed(1)+'%"></i></div><strong>'+e(measured(x,key))+'</strong></li>').join('')+'</ol>';
 }
 function evolution(m){
  const tracks=K.tracks(m.sessions);
@@ -67,11 +72,11 @@ function evolution(m){
  const a=t.points[0],b=t.points[1],known=a[metric]!=null&&b?.[metric]!=null,delta=known?a[metric]-b[metric]:null;
  const picks=label('Exercício','<select id="sc197-exercise" class="input">'+tracks.map(x=>'<option value="'+e(x.id)+'" '+(selected===x.id?'selected':'')+'>'+e(x.name)+(x.type==='cardio'?' · Cardio':' · Força')+'</option>').join('')+'</select>')+
  label('Medida','<select id="sc197-metric" class="input">'+metrics.map(k=>'<option value="'+k+'" '+(metric===k?'selected':'')+'>'+metricLabels[k]+'</option>').join('')+'</select>');
- return card('Evolução por exercício','<div class="sc197-fields">'+picks+'</div><div class="sc197-kpis"><div><span>Último · '+date(a.date,true)+'</span><b>'+e(statusValue(a[metric],metric))+'</b></div>'+
- (b?'<div><span>Anterior · '+date(b.date,true)+'</span><b>'+e(statusValue(b[metric],metric))+'</b></div>':'')+'</div>'+
- (delta!=null?empty(metric==='pace'?'Diferença de ritmo: '+(delta===0?'sem mudança':(delta>0?'+':'−')+pace(Math.abs(delta)))+'.':'Diferença: '+(delta>0?'+':'')+statusValue(delta,metric)+'.'):empty(b?'Uma das sessões não tem essa medida.':'Compare quando houver uma segunda sessão deste exercício.'))+bars(t.points,metric)+
+ return card('Evolução por exercício','<div class="sc197-fields">'+picks+'</div><div class="sc197-kpis"><div><span>Último · '+date(a.date,true)+'</span><b>'+e(measured(a,metric))+'</b></div>'+
+ (b?'<div><span>Anterior · '+date(b.date,true)+'</span><b>'+e(measured(b,metric))+'</b></div>':'')+'</div>'+
+ (delta!=null?empty(metric==='pace'?'Diferença de ritmo: '+(delta===0?'sem mudança':(delta>0?'+':'−')+pace(Math.abs(delta)))+'.':'Diferença: '+(delta>0?'+':'')+statusValue(delta,metric)+'.'):empty(b?(a[metric+'Range']||b[metric+'Range']?'A faixa fica como intervalo, sem calcular uma diferença exata.':'Uma das sessões não tem essa medida.'):'Compare quando houver uma segunda sessão deste exercício.'))+bars(t.points,metric)+
  empty(t.type==='strength'?'Só séries de trabalho entram nestas medidas. Volume soma repetições × carga externa; séries sem carga entram apenas na contagem.':'O ritmo só é calculado quando tempo e distância foram informados.'),'sc197-hero')+
- card('Sessões com este exercício',t.points.slice(0,12).map(x=>pair(x.title,date(x.date),statusValue(x[metric],metric),button('Abrir','details',x.id))).join(''));
+ card('Sessões com este exercício',t.points.slice(0,12).map(x=>pair(x.title,date(x.date),measured(x,metric),button('Abrir','details',x.id))).join(''));
 }
 function html(){
  scoped();const m=current(),active=m.sessions.filter(s=>!s.archived),plus=window.SC198UI,plusNav=plus?.nav()||'',plusPane=plus?.pane();
@@ -98,7 +103,7 @@ function E197Tag(tag){return tag==='warmup'?'Aquecimento':tag==='drop'?'Série c
 function blocksHTML(blocks,group){
  return blocks.map((s,i)=>'<div class="sc197-set sc197-block"><div class="sc197-block-fields">'+
  label('Séries','<input class="input" inputmode="text" maxlength="5" data-sc197-field="qty" aria-label="Séries do bloco '+(i+1)+' do exercício '+group+'" value="'+e(s.qty??1)+'">')+
- label('Repetições','<input class="input" inputmode="numeric" maxlength="3" data-sc197-field="reps" aria-label="Repetições do bloco '+(i+1)+' do exercício '+group+'" value="'+e(s.reps??'')+'">')+
+ label('Repetições','<input class="input" inputmode="text" maxlength="14" placeholder="Ex.: 6-8" data-sc197-field="reps" aria-label="Repetições do bloco '+(i+1)+' do exercício '+group+'" value="'+e(s.reps??'')+'">')+
  label('Peso (kg)','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="kg" aria-label="Peso do bloco '+(i+1)+' do exercício '+group+'" value="'+e(formValue(s.kg))+'">')+'</div>'+
  '<input type="hidden" data-sc197-field="tag" value="'+e(s.tag||'')+'">'+
  ((s.tag&&s.tag!=='work')?'<small>'+E197Tag(s.tag)+'</small>':'')+

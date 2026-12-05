@@ -11,7 +11,7 @@ function normalize(kind,v){
   if(!name||!Array.isArray(v?.items)||!v.items.length||v.items.length>30)throw Error('Informe uma ficha e até 30 exercícios.');
   const items=v.items.map(x=>{
    const name=title(x.name),type=types.includes(x.type)?x.type:'',rest=K.number(x.rest,0,900,true);
-   const count=K.seriesCount(x.sets,16),reps=K.number(x.reps,1,500,true),warm=K.number(x.warm??0,0,5,true);
+   const count=K.seriesCount(x.sets,16),reps=K.repetitions(x.reps),warm=K.number(x.warm??0,0,5,true);
    if(!name||!type||rest===null||type==='strength'&&(!count||!reps||warm===null))throw Error('Confira nomes, séries, repetições, aquecimento e descanso (0 a 900 s).');
    if(type==='cardio')return {name,type,rest,sport:sports.includes(x.sport)?x.sport:'outro'};
    const raw=String(x.kg??'').trim(),kg=raw?K.number(raw,0,2000):null;
@@ -53,7 +53,7 @@ function recordList(st,sessions){
  for(const s of sessions.filter(v=>!v.archived))for(const x of s.items){
   if(x.type!=='strength')continue;const a=aliasFor(st,x.type,x.name);
   if(!map.has(a.key))map.set(a.key,{key:a.key,name:a.name,points:[]});const t=map.get(a.key);
-  for(const z of x.sets)if((z.tag??'work')==='work'&&z.kg!==null)t.points.push({kg:z.kg,reps:z.reps,id:s.id,date:s.date,title:s.title,updated:s.updated||0});
+  for(const z of x.sets)if((z.tag??'work')==='work'&&z.kg!==null&&Number.isInteger(z.reps))t.points.push({kg:z.kg,reps:z.reps,id:s.id,date:s.date,title:s.title,updated:s.updated||0});
  }
  return [...map.values()].filter(t=>t.points.length).sort((a,b)=>a.name.localeCompare(b.name,'pt-BR'));
 }
@@ -98,7 +98,7 @@ function resizeBlock(d,i,start,end,quantity){
 }
 function validSeries(x,s){
  if(x.type==='cardio')return K.number(s.minutes,.01,1440)!==null&&(!String(s.km??'').trim()||K.number(s.km,.001,1000)!==null);
- return K.number(s.reps,1,500,true)!==null&&(!String(s.kg??'').trim()||K.number(s.kg,0,2000)!==null);
+ return K.repetitions(s.reps)!==null&&(!String(s.kg??'').trim()||K.number(s.kg,0,2000)!==null);
 }
 function completedDraft(d,day,now){
  const items=d.items.map(x=>{
