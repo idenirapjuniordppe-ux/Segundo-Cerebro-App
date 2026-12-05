@@ -3009,8 +3009,8 @@ function sc194Ordem(cmd){
 }
 function sc194Confirmou(cmd,r){
   if(cmd.tipo==='SALVAR_CONFIG'){
-    var finKeys=Object.keys(cmd.dados||{}).filter(function(k){return k.indexOf('sc196_evt_')===0;});
-    if(finKeys.length)return !!r.config&&finKeys.every(function(k){return String(r.config[k]??'')===String(cmd.dados[k]);});
+    var moduleKeys=Object.keys(cmd.dados||{}).filter(function(k){return /^(?:sc196|sc197)_evt_/.test(k);});
+    if(moduleKeys.length)return !!r.config&&moduleKeys.every(function(k){return String(r.config[k]??'')===String(cmd.dados[k]);});
   }
   if(cmd.tipo!=='SALVAR'||!['tarefas','eventos'].includes(cmd.tabela))return true;
   var t=cmd.tabela;
@@ -3203,7 +3203,7 @@ function drenarFila(){
          /OPERACAO_EM_VERIFICACAO|CID_REUTILIZADO|operacao_indeterminada|exige conferência manual/i.test(msg);
       // 12h: uma alteração "em verificação" ia ficando na frente da fila e travava todas as seguintes.
       // Agora ela vai para a quarentena (Ajustes → Segurança, sincronização e recuperação) e as outras seguem.
-      if(emVerificacao || cmd.tentativas >= (e?.codigo==='financas_sem_confirmacao'?2:6)){
+      if(emVerificacao || cmd.tentativas >= (e?.codigo==='modulo_sem_confirmacao'?2:6)){
         try {
           var q = JSON.parse(localStorage.getItem(sc166QuarentenaKey()) || '[]');
           if(!Array.isArray(q)) q=[];
@@ -3238,7 +3238,7 @@ function drenarFila(){
       if(cmd.sc167_note_base?.length&&r.sc167Conflito?.length){preservarConflito(r);return;}
       if(!sc194Confirmou(cmd,r)){
         // Não descartar uma conclusão/reabertura sem ver o estado esperado.
-        falhaGravacao({codigo:cmd.tipo==='SALVAR_CONFIG'?'financas_sem_confirmacao':'verificacao_indisponivel',message:'A gravação ainda não foi confirmada. A alteração permanece na fila.'});
+        falhaGravacao({codigo:cmd.tipo==='SALVAR_CONFIG'?'modulo_sem_confirmacao':'verificacao_indisponivel',message:'A gravação ainda não foi confirmada. A alteração permanece na fila.'});
         return;
       }
       enviando = false; falhasSeguidas = 0; ultimoErroFila = '';
@@ -13118,7 +13118,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-12-05a";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-05b";</script>
 <script src="./pwa-install.js?v=2026-11-22b"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -13669,11 +13669,12 @@ function projectDetail(id,pane){window.SCContexto?.context(id);const p=rows('pro
 function archived(n){return /(?:^|[,;\s])#?arquivado(?:$|[,;\s])/i.test(String(n.etiquetas||''))}
 function archiveNote(id,restore){const n=rows('notas').find(n=>String(n.id)===String(id));if(!n)return;let tags=String(n.etiquetas||'').replace(/(^|[,;\s])#?arquivado(?=$|[,;\s])/gi,'$1').replace(/^[,;\s]+|[,;\s]+$/g,'');if(!restore)tags+=(tags?', ':'')+'#arquivado';salvar('notas',{id:n.id,etiquetas:tags});fecharModal();refresh();}
 
-function renderOrganize(){const host=$('v-organizar');if(!host)return;const counts={tarefas:rows('tarefas').filter(x=>!done(x)).length,projetos:rows('projetos').filter(x=>!done(x)).length,metas:rows('metas').filter(x=>!done(x)).length,habitos:rows('habitos').filter(x=>x.ativo!=='Não').length};
- let html='<h1>Organizar</h1><div class="sc182-tabstrip">'+tools([['resumo','Tudo'],['tarefas','Tarefas'],['projetos','Projetos'],['metas','Metas'],['habitos','Hábitos'],['financas','Finanças']],organize,'organize')+'</div>';
+function renderOrganize(){const host=$('v-organizar');if(!host)return;const counts={tarefas:rows('tarefas').filter(x=>!done(x)).length,projetos:rows('projetos').filter(x=>!done(x)).length,metas:rows('metas').filter(x=>!done(x)).length,habitos:rows('habitos').filter(x=>x.ativo!=='Não').length,treino:window.SC197UI?.count()||0};
+ let html='<h1>Organizar</h1><div class="sc182-tabstrip sc197-organize-tools">'+tools([['resumo','Tudo'],['tarefas','Tarefas'],['projetos','Projetos'],['metas','Metas'],['habitos','Hábitos'],['financas','Finanças'],['treino','Treino']],organize,'organize')+'</div>';
  if(organize==='resumo'){
- html+=list([['tarefas','Tarefas'],['projetos','Projetos'],['metas','Metas'],['habitos','Hábitos']].map(([k,t])=>'<div class="sc126-row"><button type="button" class="sc126-row-main" data-sc126-organize="'+k+'"><strong>'+t+'</strong><small>'+counts[k]+' '+(k==='habitos'?'ativos':'em aberto')+'</small></button><span aria-hidden="true">›</span></div>').join(''),'');
+ html+=list([['tarefas','Tarefas'],['projetos','Projetos'],['metas','Metas'],['habitos','Hábitos'],['treino','Treino']].map(([k,t])=>'<div class="sc126-row"><button type="button" class="sc126-row-main" data-sc126-organize="'+k+'"><strong>'+t+'</strong><small>'+counts[k]+' '+(k==='habitos'?'ativos':k==='treino'?'registrado(s)':'em aberto')+'</small></button><span aria-hidden="true">›</span></div>').join(''),'');
  const projects=rows('projetos').filter(x=>!done(x)).slice(0,5);if(projects.length)html+='<h2>Em andamento</h2>'+list(projects.map(x=>{const pr=SC167.project(x.id);return row('projetos',x,pr.done+' de '+pr.count+' tarefas concluídas')}).join(''),'');
+ }else if(organize==='treino'){html+=window.SC197UI?.html()||'<p>Atualize a página para carregar a ferramenta Treino.</p>';
  }else if(organize==='financas'){html+=window.SC146?SC146.html():button('Abrir finanças','data-sc126-tool="financas"');
  }else {const k=organize;
  let all=rows(k).slice(),pending=all.filter(x=>k==='habitos'?x.ativo!=='Não':!done(x));
@@ -15807,5 +15808,8 @@ document.addEventListener('click',function(e){
 <link rel="stylesheet" href="./sc-financas.css?v=2026-12-05a">
 <script src="./sc-financas.js?v=2026-12-05a"></script>
 <script src="./sc-financas-ui.js?v=2026-12-05a"></script>
+<link rel="stylesheet" href="./sc-treino.css?v=2026-12-05b">
+<script src="./sc-treino.js?v=2026-12-05b"></script>
+<script src="./sc-treino-ui.js?v=2026-12-05b"></script>
 </body></html>
 
