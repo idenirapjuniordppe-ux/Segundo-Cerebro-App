@@ -42,7 +42,7 @@ function recent(m){
 function history(m){
  const opts=[['all','Todas as datas'],['28','Últimos 28 dias'],['90','Últimos 90 dias'],['archived','Arquivados']];
  const list=m.sessions.filter(x=>(period==='archived'?x.archived:!x.archived)&&(!['28','90'].includes(period)||x.date>=K.add(today(),1-Number(period)))&&
- (!query||K.norm([x.title,x.notes,...x.items.map(e=>e.name)].join(' ')).includes(K.norm(query))));
+ (!query||K.norm([x.title,x.notes,...x.items.flatMap(e=>[e.name,e.note])].join(' ')).includes(K.norm(query))));
  return card('Histórico','<form id="sc197-search">'+label('Período','<select id="sc197-period" class="input">'+opts.map(([k,v])=>'<option value="'+k+'" '+(period===k?'selected':'')+'>'+v+'</option>').join('')+'</select>')+
  label('Buscar treino ou exercício',input('sc197-query',query,'type="search" maxlength="90"'))+'<button type="submit" class="btn">Filtrar</button></form>'+
  (list.length?list.slice(0,75).map(renderSession).join('')+(list.length>75?empty('Mostrando os 75 mais recentes. Use o filtro para encontrar registros anteriores.'):''):empty('Nenhum treino nesse filtro.')));
@@ -90,7 +90,7 @@ function modal(title,body,footer){
  abrirModal(title,'<div class="sc197-edit">'+body+'<p id="sc197-error" role="alert"></p></div>',footer);
 }
 function describe(s){
- let rows=s.items.map(x=>x.type==='strength'?pair(x.name,'Força',K.seriesBlocks(x.sets).map(y=>y.qty+' '+(y.qty===1?'série':'séries')+' × '+y.reps+' rep.'+(y.kg===''?'':' × '+n(y.kg)+' kg')).join(' · ')):pair(x.name,'Cardio',[n(x.minutes)+' min',x.km!=null?n(x.km,3)+' km':'',x.km?pace(x.minutes/x.km):''].filter(Boolean).join(' · ')));
+ const rows=s.items.map(x=>(x.type==='strength'?pair(x.name,'Força',K.seriesBlocks(x.sets).map(y=>y.qty+' '+(y.qty===1?'série':'séries')+' × '+y.reps+' rep.'+(y.kg===''?'':' × '+n(y.kg)+' kg')).join(' · ')):pair(x.name,'Cardio',[n(x.minutes)+' min',x.km!=null?n(x.km,3)+' km':'',x.km?pace(x.minutes/x.km):''].filter(Boolean).join(' · ')))+(x.note?'<p class="sc197-exercise-note">'+e(x.note)+'</p>':''));
  return '<p>'+e([date(s.date),s.minutes!=null?n(s.minutes)+' min':'',s.effort!=null?'Esforço '+s.effort+'/10':'',s.archived?'Arquivado':''].filter(Boolean).join(' · '))+'</p>'+rows.join('')+(s.notes?'<p class="sc197-snippet">'+e(s.notes)+'</p>':'');
 }
 function details(id){
@@ -119,6 +119,8 @@ function fields(x){
  '<div class="sc197-cardio sc197-fields"'+(x.type!=='cardio'?' hidden':'')+'>'+
  label('Tempo (min)','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="minutes" value="'+e(formValue(x.minutes))+'">')+
  label('Distância (km), opcional','<input class="input" inputmode="decimal" maxlength="8" data-sc197-field="km" value="'+e(formValue(x.km))+'">')+'</div>'+
+ '<details class="sc197-exercise-note-edit"><summary>'+(x.note?'Editar observação':'Adicionar observação')+'</summary>'+
+ label('Observação do exercício','<textarea class="input" rows="2" maxlength="'+K.noteLimit+'" data-sc197-field="note" placeholder="Ex.: Ajustar a pegada">'+e(x.note)+'</textarea>')+'</details>'+
  button('Remover exercício','remove-item')+'</fieldset>';
 }
 function editor(id='',copy=false,mode='strength'){
@@ -135,12 +137,12 @@ function editor(id='',copy=false,mode='strength'){
  '<datalist id="sc197-suggestions">'+names.map(x=>'<option value="'+e(x)+'">').join('')+'</datalist>'+
  '<p class="sc197-note">Use <strong>Adicionar exercício</strong> abaixo para incluir outro movimento. Cada exercício tem suas próprias séries.</p><p id="sc197-item-count" class="sc197-note" role="status">'+items.length+' exercício(s)</p>'+
  '<div id="sc197-items">'+items.map(fields).join('')+'</div>'+
- label('Observações, opcionais','<textarea id="sc197-notes" class="input" rows="2" maxlength="1500">'+e(copy?'':s?.notes)+'</textarea>'),
+ label('Observações do treino, opcionais','<textarea id="sc197-notes" class="input" rows="2" maxlength="1500">'+e(copy?'':s?.notes)+'</textarea>'),
  button('Adicionar exercício','add-item','strength')+button('Salvar treino','save','',true));
 }
 function field(r,name){return r.querySelector('[data-sc197-field="'+name+'"]')?.value??'';}
 function readForm(){
- const item=[...document.querySelectorAll('#sc197-items fieldset')].map(r=>({type:field(r,'type'),name:field(r,'name'),minutes:field(r,'minutes'),km:field(r,'km'),sport:r.dataset.sport198,laps:JSON.parse(r.dataset.laps198||'[]'),sets:field(r,'type')==='strength'?K.expandBlocks([...r.querySelectorAll('.sc197-block')].map(y=>({qty:field(y,'qty'),reps:field(y,'reps'),kg:field(y,'kg'),tag:field(y,'tag')}))):[]}));
+ const item=[...document.querySelectorAll('#sc197-items fieldset')].map(r=>({type:field(r,'type'),name:field(r,'name'),minutes:field(r,'minutes'),km:field(r,'km'),note:field(r,'note'),sport:r.dataset.sport198,laps:JSON.parse(r.dataset.laps198||'[]'),sets:field(r,'type')==='strength'?K.expandBlocks([...r.querySelectorAll('.sc197-block')].map(y=>({qty:field(y,'qty'),reps:field(y,'reps'),kg:field(y,'kg'),tag:field(y,'tag')}))):[]}));
  return K.clean({planId:draft?.source?.planId,planned:draft?.source?.planned,fingerprint:draft?.source?.fingerprint,title:$('sc197-title')?.value,date:$('sc197-date')?.value,minutes:$('sc197-min')?.value,effort:$('sc197-effort')?.value,notes:$('sc197-notes')?.value,items:item},today());
 }
 function saveEvent(id,base,session,archived){

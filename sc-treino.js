@@ -47,15 +47,18 @@ function expandBlocks(blocks){
  }
  return out;
 }
+const noteLimit=300;
+const exerciseNote=value=>typeof value==='string'?value.replace(/\r\n?/g,'\n').trim().slice(0,noteLimit):'';
 function entry(e){
  const name=String(e?.name||'').trim().slice(0,90);
  if(!name)throw Error('Informe o nome de cada exercício.');
+ const note=exerciseNote(e.note),optional=note?{note}:{};
  if(e.type==='cardio'){
   const minutes=number(e.minutes,0.01,1440),raw=String(e.km??'').trim(),km=raw?number(raw,.001,1000):null;
   if(minutes===null||raw&&km===null)throw Error('Informe um tempo válido de cardio; distância em km é opcional.');
   const sport=['corrida','caminhada','bike','outro'].includes(e.sport)?e.sport:undefined;
   const laps=Array.isArray(e.laps)?e.laps.slice(0,100).filter(l=>Number.isFinite(l?.minutes)&&l.minutes>0&&l.minutes<=1440&&(l.km==null||Number.isFinite(l.km)&&l.km>0&&l.km<=1000)).map(l=>({minutes:l.minutes,km:l.km??null})):[];
-  return {type:'cardio',name,minutes,km,...(sport?{sport}:{}),...(laps.length?{laps}:{})};
+  return {type:'cardio',name,minutes,km,...optional,...(sport?{sport}:{}),...(laps.length?{laps}:{})};
  }
  if(e.type!=='strength'||!Array.isArray(e.sets)||!e.sets.length||e.sets.length>24)throw Error('Inclua de 1 a 24 séries por exercício.');
  const sets=e.sets.map(s=>{
@@ -63,7 +66,7 @@ function entry(e){
   if(reps===null||raw&&kg===null)throw Error('Confira as repetições (um número ou uma faixa, como 6-8) e o peso em kg. Deixe o peso em branco quando não se aplicar.');
   return {reps,kg,...(['warmup','drop'].includes(s.tag)?{tag:s.tag}:{})};
  });
- return {type:'strength',name,sets};
+ return {type:'strength',name,sets,...optional};
 }
 function clean(s,today){
  const title=String(s?.title||'').trim().slice(0,100),date=s?.date,duration=String(s?.minutes??'').trim(),effort=String(s?.effort??'').trim();
@@ -135,5 +138,5 @@ function stats(all,today){
  });
  return {last7:week.length,last28:last28.length,minutes:last28.reduce((n,s)=>n+(s.minutes??0),0),blocks};
 }
-return {prefix,iso,add,norm,number,repetitions,repBounds,seriesCount,seriesBlocks,expandBlocks,clean,decode,tracks,stats};
+return {prefix,iso,add,norm,number,repetitions,repBounds,seriesCount,seriesBlocks,expandBlocks,noteLimit,exerciseNote,clean,decode,tracks,stats};
 });

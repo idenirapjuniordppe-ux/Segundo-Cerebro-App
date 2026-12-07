@@ -37,6 +37,15 @@ test('treino e finanças exigem evento exato na resposta antes de indicar sincro
  const confirm=new Function(code+';return sc194Confirmou')();
  for(const prefix of ['sc196','sc197']){const key=prefix+'_evt_demo',cmd={tipo:'SALVAR_CONFIG',dados:{[key]:'valor'}};assert.equal(confirm(cmd,{}),false);assert.equal(confirm(cmd,{config:{[key]:'outro'}}),false);assert.equal(confirm(cmd,{config:cmd.dados}),true);}
  const loader=require('node:fs').readFileSync('sc-abertura.js','utf8');
- assert.match(loader,/sc-treino-ui\.js\?v=2026-12-05g/);
+ assert.match(loader,/sc-treino-ui\.js\?v=2026-12-07c/);
  assert.doesNotMatch(html,/<script src="\.\/sc-treino/);
+});
+
+test('observações são opcionais, independentes por exercício e preservadas ao reler o histórico',()=>{
+ const a=model(),saved=model({notes:'Geral',items:[{...a.items[0],note:'  Pegada neutra\r\nControlar descida  '},{type:'cardio',name:'Bike',minutes:10,note:'Leve'},{...a.items[0],note:'  '}]});
+ const {sessions:[s]}=K.decode(Object.fromEntries([make('anotado','',saved)]),today);
+ assert.equal(s.notes,'Geral');
+ assert.deepEqual(s.items.map(x=>x.note),['Pegada neutra\nControlar descida','Leve',undefined]);
+ assert.equal(K.exerciseNote('x'.repeat(500)).length,300);
+ assert.equal(K.exerciseNote({text:'não é uma nota'}),'');
 });

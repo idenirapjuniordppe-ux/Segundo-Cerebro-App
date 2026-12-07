@@ -78,12 +78,23 @@ try{
  assert.equal(await modal.locator('.sc197-block').count(),2);
  assert.equal(await field(0,'kg').first().inputValue(),'25');
  await m('Adicionar exercício');await field(1,'type').selectOption('cardio');await field(1,'name').fill('Corrida');await field(1,'minutes').fill('30');await field(1,'km').fill('5');
+ const noteField=i=>field(i,'note');
+ assert.equal(await noteField(0).isVisible(),false);
+ for(const [i,value] of ['Pegada neutra <controle>','Ritmo leve'].entries()){
+  await modal.locator('#sc197-items fieldset').nth(i).getByText('Adicionar observação',{exact:true}).click();
+  await noteField(i).fill(value);
+ }
+ await fill('notes','Observação geral da sessão');
  await ctx.setOffline(true);await m('Salvar treino');
  await panel.getByText(/ainda sem confirmação do servidor/).waitFor();
  assert.equal(await page.evaluate(()=>SC197.decode(D.config,hojeISO()).sessions.length),1);
  assert.deepEqual(await page.evaluate(()=>SC197.decode(D.config,hojeISO()).sessions[0].items[0].sets.map(s=>[s.reps,s.kg])),[[10,25],[10,25],[10,25],[10,25],[8,27.5],[8,27.5]]);
  await ctx.setOffline(false);await ack();
- await c('Abrir');await m('Usar como modelo');assert.equal(await field(0,'reps').first().inputValue(),'');assert.equal(await field(1,'minutes').inputValue(),'');
+ await c('Abrir');
+ assert.deepEqual(await modal.locator('.sc197-exercise-note').allTextContents(),['Pegada neutra <controle>','Ritmo leve']);
+ assert.equal(await modal.locator('.sc197-exercise-note controle').count(),0);
+ assert.match(await modal.locator('.sc197-snippet').innerText(),/Observação geral da sessão/);
+ await m('Usar como modelo');assert.equal(await noteField(0).inputValue(),'');assert.equal(await field(0,'reps').first().inputValue(),'');assert.equal(await field(1,'minutes').inputValue(),'');
  assert.equal(await field(0,'qty').first().inputValue(),'6');
  await field(0,'reps').first().fill('10');await field(0,'kg').first().fill('30');
  await field(1,'minutes').fill('28');await field(1,'km').fill('5');await m('Salvar treino');await ack();
@@ -93,11 +104,18 @@ try{
  await panel.locator('#sc197-exercise').selectOption('cardio:corrida');await panel.locator('#sc197-metric').selectOption('pace');assert.match(await panel.innerText(),/5:36 min\/km/);
  await c('Histórico');await cByRow(panel,'21/11/2026');await m('Editar treino');await fill('title','Treino A revisado');
  await field(0,'name').fill('Afundo Smith');await field(0,'qty').fill('3');await field(0,'reps').fill('6-8');await field(0,'kg').fill('40');
+ await modal.locator('#sc197-items fieldset').nth(0).getByText('Adicionar observação',{exact:true}).click();
+ await noteField(0).fill('Pausa no fundo');
  await m('Salvar treino');await ack();
  assert.deepEqual(await page.evaluate(()=>{
    const a=SC197.decode(D.config,hojeISO()).sessions.find(x=>x.title==='Treino A revisado');return a.items[0].sets.map(z=>[z.reps,z.kg]);
  }),[['6-8',40],['6-8',40],['6-8',40]]);
- await cByRow(panel,'21/11/2026');assert.match(await modal.innerText(),/3 séries × 6-8 rep\. × 40 kg/);await m('Arquivar');await ack();await c('Ver arquivado');await m('Restaurar treino');await ack();
+ await cByRow(panel,'21/11/2026');assert.match(await modal.innerText(),/3 séries × 6-8 rep\. × 40 kg/);assert.deepEqual(await modal.locator('.sc197-exercise-note').allTextContents(),['Pausa no fundo']);await m('Editar treino');
+ await modal.locator('#sc197-items fieldset').nth(0).getByText('Editar observação',{exact:true}).click();
+ assert.equal(await noteField(0).inputValue(),'Pausa no fundo');await noteField(0).fill('');
+ await m('Salvar treino');await ack();await cByRow(panel,'21/11/2026');
+ assert.equal(await modal.locator('.sc197-exercise-note').count(),0);
+ await m('Arquivar');await ack();await c('Ver arquivado');await m('Restaurar treino');await ack();
  await panel.getByText('Treino A revisado',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>SC197.decode(D.config,hojeISO()).sessions.filter(x=>!x.archived).length),2);
  assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+1);

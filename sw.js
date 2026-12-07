@@ -1,6 +1,6 @@
 /* Cache da interface pública. Não armazena respostas do Apps Script nem dados de conta. */
 const VERSION='2026-11-20d';
-const REVISION='2026-12-07b';
+const REVISION='2026-12-07c';
 const PREFIX='segundo-cerebro-';
 const SUFFIX='-'+encodeURIComponent(self.registration.scope);
 const CACHE=PREFIX+'abertura-'+REVISION+SUFFIX;
@@ -17,7 +17,7 @@ const ESSENCIAIS=[
  './sc-registros-planner.js?v=2026-11-30a',
  './sc-contexto.js?v=2026-12-03d',
  './sc-captura-agenda.js?v=2026-12-07b',
- './sc-abertura.js?v=2026-12-05h',
+ './sc-abertura.js?v=2026-12-07c',
  './brand-96-20261205.png',
  './offline.html',
  './manifest.webmanifest'
@@ -27,12 +27,12 @@ const FERRAMENTAS_OFFLINE=[
  './sc-financas.css?v=2026-12-05a',
  './sc-financas.js?v=2026-12-05a',
  './sc-financas-ui.js?v=2026-12-05a',
- './sc-treino.css?v=2026-12-05f',
- './sc-treino.js?v=2026-12-05g',
- './sc-treino-ui.js?v=2026-12-05g',
+ './sc-treino.css?v=2026-12-07c',
+ './sc-treino.js?v=2026-12-07c',
+ './sc-treino-ui.js?v=2026-12-07c',
  './sc-treino-plus.css?v=2026-12-05c',
- './sc-treino-plus.js?v=2026-12-05g',
- './sc-treino-plus-ui.js?v=2026-12-05g',
+ './sc-treino-plus.js?v=2026-12-07c',
+ './sc-treino-plus-ui.js?v=2026-12-07c',
 ];
 const OPCIONAIS=[
  './icon-192.png',

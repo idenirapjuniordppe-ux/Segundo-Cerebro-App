@@ -13,10 +13,11 @@ function normalize(kind,v){
    const name=title(x.name),type=types.includes(x.type)?x.type:'',rest=K.number(x.rest,0,900,true);
    const count=K.seriesCount(x.sets,16),reps=K.repetitions(x.reps),warm=K.number(x.warm??0,0,5,true);
    if(!name||!type||rest===null||type==='strength'&&(!count||!reps||warm===null))throw Error('Confira nomes, séries, repetições, aquecimento e descanso (0 a 900 s).');
-   if(type==='cardio')return {name,type,rest,sport:sports.includes(x.sport)?x.sport:'outro'};
+   const note=K.exerciseNote(x.note),optional=note?{note}:{};
+   if(type==='cardio')return {name,type,rest,...optional,sport:sports.includes(x.sport)?x.sport:'outro'};
    const raw=String(x.kg??'').trim(),kg=raw?K.number(raw,0,2000):null;
    if(raw&&kg===null)throw Error('Informe um peso válido ou deixe em branco.');
-   return {name,type,sets:count,reps,rest,warm,...(kg==null?{}:{kg})};
+   return {name,type,sets:count,reps,rest,warm,...optional,...(kg==null?{}:{kg})};
   });
   return {name,notes,items};
  }
@@ -106,9 +107,9 @@ function completedDraft(d,day,now){
   if(x.type==='cardio'){
    const minutes=f.reduce((a,b)=>a+Number(String(b.minutes).replace(',','.')),0);
    const km=f.every(z=>z.km!=='')?f.reduce((a,b)=>a+Number(String(b.km).replace(',','.')),0):null;
-   return {name:x.name,type:'cardio',sport:x.sport,minutes:Number(minutes.toFixed(3)),km:km===null?null:Number(km.toFixed(3)),laps:f.flatMap(s=>s.laps||[])};
+   return {name:x.name,type:'cardio',sport:x.sport,note:x.note,minutes:Number(minutes.toFixed(3)),km:km===null?null:Number(km.toFixed(3)),laps:f.flatMap(s=>s.laps||[])};
   }
-  return {name:x.name,type:'strength',sets:f.map(s=>({reps:s.reps,kg:s.kg,tag:s.tag}))};
+  return {name:x.name,type:'strength',note:x.note,sets:f.map(s=>({reps:s.reps,kg:s.kg,tag:s.tag}))};
  }).filter(Boolean);
  if(!items.length)throw Error('Conclua pelo menos uma série ou um cardio para finalizar o treino.');
  const seconds=Math.max(0,(d.pausedAt||now)-d.started-d.pausedTotal)/1000;
