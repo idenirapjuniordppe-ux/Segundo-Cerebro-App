@@ -478,7 +478,7 @@ for(const [kind, button, table, clock] of [
  const saved=()=>w.D[table].find(x=>x.titulo==='Treino');
  assert.equal(saved(),undefined);
  clickLabel('Manter sobreposição');
- clickLabel('Salvar captura');
+ clickLabel(table==='eventos'?'Salvar compromisso':'Salvar captura');
  await new Promise(r=>setTimeout(r,0));
  assert.equal(saved()?.local,'Olinda');
  assert.equal(saved()?.lembrete,'15');

@@ -319,11 +319,11 @@ async function calendarStates(browser,artifact){
       assert.match(await page.locator('.sc191-cap-recommend').innerText(),/14:45/);
       assert(await page.locator('.sc191-cap-primary').isVisible());
       await page.screenshot({path:path.join(artifact,'aura-dashboard-captura.png')});
-      await page.locator('.sc191-cap-options summary').click();
+      await page.locator('.sc191-cap-options[data-option] summary').click();
       assert(await page.getByRole('button',{name:'Manter sobreposição',exact:true}).isVisible());
       await page.locator('.sc191-cap-primary').click();
       await page.waitForFunction(()=>!document.querySelector('.sc191-cap-conflict'));
-      await page.getByRole('button',{name:'Salvar captura',exact:true}).click();
+      await page.getByRole('button',{name:'Salvar compromisso',exact:true}).click();
       await page.waitForFunction(()=>D.eventos.some(x=>x.titulo.toLowerCase().includes('consulta')&&x.inicio==='14:45'));
       await page.locator('#nav-movel button[data-sc126-route="agenda"]').click();
       assert.equal(await page.evaluate(()=>vistaAtual),'agenda');

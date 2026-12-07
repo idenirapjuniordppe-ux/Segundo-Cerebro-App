@@ -190,6 +190,17 @@ function updateTimes(c,start,minutes){
  o.data=c.day;
  c.a={...c.a,campos:fields(o)};
 }
+const durationQuestion='Quanto tempo devo reservar?';
+function withSuggestedDuration(c){
+ if(c.a.tabela!=='eventos'||c.a.acao!=='criar'||!sc120Date_(c.day)||!clock.test(c.start)||c.end||effective(c)>0||c.question&&c.question!==durationQuestion)return c;
+ const configured=Number(prefs().duration);
+ const duration=Math.min(Number.isInteger(configured)&&configured>0?configured:30,1439-numeric(c.start));
+ if(duration>0){
+  c.question='';c.suggestedDuration=true;
+  updateTimes(c,c.start,duration);
+ }
+ return c;
+}
 function finalize(c){
  if(!times(c))return;
  updateTimes(c,c.start,effective(c));
@@ -246,6 +257,34 @@ function suggestedMove(c,others,hits){
  }
  return null;
 }
+function scheduleFields(c,i,issue){
+ if(!c.question&&!c.start&&!c.period&&!(c.a.tabela==='eventos'&&c.a.acao==='criar'))return '';
+ const day='<label>Dia<input class="input" type="date" id="sc-cap-day-'+i+'" value="'+h(c.day||'')+'"></label>';
+ const hour='<label>Hora<input class="input" type="time" id="sc-cap-time-'+i+'" value="'+h(c.start||'')+'"></label>';
+ const duration='<label>Duração (min)<input class="input" type="number" inputmode="numeric" min="1" max="1440" id="sc-cap-min-'+i+'" value="'+h(effective(c)||'')+'"></label>';
+ if(issue&&!c.suggestedDuration)return '<div class="sc-reg-tools">'+day+hour+duration+'</div>';
+ return '<div class="sc-reg-tools">'+duration+'</div><details class="sc191-cap-options"><summary>Editar data e hora</summary><div class="sc-reg-tools">'+day+hour+'</div></details>';
+}
+function readSchedule(c,i,startOverride,apply=true){
+ const d=el('sc-cap-day-'+i),t=el('sc-cap-time-'+i),m=el('sc-cap-min-'+i);
+ if(!d||!t||!m)return '';
+ const day=d.value,start=startOverride??t.value,min=Number(m.value),old=effective(c)||0;
+ if(day===c.day&&start===c.start&&min===old)return '';
+ if(!sc120Date_(day))return 'Escolha uma data válida.';
+ if(!clock.test(start))return 'Informe o horário de início.';
+ if(!Number.isInteger(min)||min<1||min>1440)return 'Informe a duração em minutos.';
+ if(c.a.tabela==='eventos'&&numeric(start)+min>=1440)return 'Escolha uma duração que termine antes da meia-noite.';
+ if(apply){
+  c.day=day;c.period=false;c.question='';c.accepted='';c.move=null;c.suggestedDuration=false;
+  updateTimes(c,start,min);
+ }
+ return '';
+}
+function showReviewIssue(i,message){
+ const row=el('sc-cap-error-'+i);if(!row)return;
+ row.textContent=message;row.hidden=!message;
+ if(message){row.scrollIntoView?.({block:'nearest'});row.focus({preventScroll:true});}
+}
 function render(){
  if(!draft)return;
  const body=draft.cards.map((c,i)=>{
@@ -257,13 +296,9 @@ function render(){
   const move=conflict?suggestedMove(c,others,hits):null;
   let html='<p class="subt">'+h([c.operation&&({excluir:'Excluir',alterar:'Alterar',registrar_habito:'Registrar hábito',anexar_nota:'Acrescentar à nota'})[c.operation],c.day&&dataBonita(c.day),durationLabel(c),c.due&&'Prazo: '+dataBonita(c.due)].filter(Boolean).join(' · '))+'</p>';
   let tools='';
-  if(issue||c.start||c.period){
-   tools+='<div class="sc-reg-tools"><label>Dia<input class="input" type="date" id="sc-cap-day-'+i+'" value="'+h(c.day||'')+'"></label>'+
-    '<label>Hora<input class="input" type="time" id="sc-cap-time-'+i+'" value="'+h(c.start||'')+'"></label>'+
-    '<label>Minutos<input class="input" type="number" min="1" max="1440" id="sc-cap-min-'+i+'" value="'+h(effective(c)||'')+'"></label>'+
-    choice('Conferir horário','edit',i)+'</div>';
-  }
-  if(issue)html+='<p role="status">'+h(issue)+'</p>';
+  html+='<p id="sc-cap-error-'+i+'" tabindex="-1" role="alert"'+(issue?'':' hidden')+'>'+h(issue)+'</p>';
+  if(c.suggestedDuration)html+='<p class="subt">Duração sugerida. Ajuste se precisar.</p>';
+  html+=scheduleFields(c,i,issue);
   if(issue&&c.alternate?.length)html+=c.alternate.map(x=>choice(x,'pickTime',i,x)).join('');
   if(conflict)html+='<div class="sc191-cap-conflict"><strong>'+h(c.start?c.start+' precisa de ajuste':'Horário em conflito')+'</strong><p role="status">'+h('Conflito: '+[...new Set(hits.map(x=>x.title+(x.travel?' · trajeto de '+x.travel+' min':x.margin?' · margem de transição':'')+' '+hhmm(x.start)+'–'+(x.end===1440?'24:00':hhmm(x.end))))].join(' · '))+'</p></div>';
   if(alt.length){
@@ -278,12 +313,13 @@ function render(){
   if(draft.local&&c.raw&&!c.explicit&&['tarefa','evento'].includes(c.kind)&&c.start)
    tools+=choice(c.kind==='tarefa'?'Registrar como compromisso':'Registrar como tarefa','switchKind',i);
   tools+=choice('Retirar da captura','remove',i);
-  html+=conflict?'<details class="sc191-cap-options" data-option="'+i+'"'+(openOptions.has(i)?' open':'')+'><summary>Ver opções</summary>'+tools+'</details>':tools;
+  html+='<details class="sc191-cap-options" data-option="'+i+'"'+(openOptions.has(i)?' open':'')+'><summary>'+(conflict?'Ver opções':'Mais opções')+'</summary>'+tools+'</details>';
   return shell(c.title,html+(!issue&&!conflict&&!draft.unknown&&draft.cards.length>1?choice('Salvar só este','save',i):''));
  }).join('');
+ const singleEvent=draft.cards.length===1&&draft.cards[0].a.tabela==='eventos'&&draft.cards[0].a.acao==='criar';
  abrirModal('Revisar captura','<div id="sc-cap-review">'+
   (draft.unknown?'<p role="status">Google Agenda ainda não conferido. A captura fica guardada neste aparelho.</p>'+choice('Conferir novamente','retry'):'')+
-  body+'</div>',close+choice('Salvar captura','save'));
+  body+'</div>',close+choice(singleEvent?'Salvar compromisso':'Salvar captura','save'));
  el('sc-cap-review')?.querySelectorAll('details[data-option]').forEach(row=>row.addEventListener('toggle',()=>{const i=Number(row.dataset.option);if(row.isConnected){if(row.open)openOptions.add(i);else openOptions.delete(i);}}));
 }
 function active(versionAtStart,origin){return version===versionAtStart&&sc166Geracao===origin&&draft?.generation===origin;}
@@ -396,6 +432,25 @@ async function save(index=''){
  const cards=index===''?draft.cards.slice():[draft.cards[Number(index)]];
  if(!cards.length||!cards[0])return;
  const remaining=draft.cards.filter(c=>!cards.includes(c)),stamp=version,origin=draft.generation;
+ // Primeiro verifica todos os campos; depois consolida as alterações do formulário.
+ // Assim um erro em outro item não descarta a digitação.
+ for(const c of cards){
+  const i=draft.cards.indexOf(c),issue=readSchedule(c,i,undefined,false);
+  showReviewIssue(i,issue);
+  if(issue)return;
+ }
+ for(const c of cards)readSchedule(c,draft.cards.indexOf(c));
+ for(const c of cards){
+  const issue=validate(c);
+  if(issue){showReviewIssue(draft.cards.indexOf(c),issue);persist();return;}
+ }
+ if(!persist()){showReviewIssue(draft.cards.indexOf(cards[0]),'Não consegui guardar a edição neste aparelho. Os campos foram mantidos.');return;}
+ const fields=Array.from(el('sc-cap-review')?.querySelectorAll('input,button')||[]),footer=el('modal-rodape');
+ const submit=footer&&Array.from(footer.querySelectorAll('button')).find(b=>b.getAttribute('onclick')?.includes('SCCapturaAgenda.save'));
+ const controls=submit?fields.concat(submit):fields;
+ const previous=submit?.textContent;
+ controls.forEach(x=>x.disabled=true);
+ if(submit)submit.textContent='Conferindo…';
  busy=true;
  try{
   const verified=await verify(cards);
@@ -405,8 +460,12 @@ async function save(index=''){
   if(remaining.length){draft.cards=remaining;draft.unknown=false;persist();render();}
   else{discard();fecharModal();}
   saveMessage(message,suf);
- }catch(e){if(active(stamp,origin)){toast(e.message,true);render();}}
- finally{if(active(stamp,origin))busy=false;}
+ }catch(e){if(active(stamp,origin)){render();showReviewIssue(draft.cards.indexOf(cards[0]),e.message);}}
+ finally{
+  controls.forEach(x=>{if(x.isConnected)x.disabled=false;});
+  if(submit?.isConnected)submit.textContent=previous;
+  if(active(stamp,origin))busy=false;
+ }
 }
 async function inspect(auto){
  const stamp=version,origin=draft.generation,session=draft;
@@ -421,7 +480,7 @@ async function inspect(auto){
      const best=options(c,session.cards)[0];if(best)updateTimes(c,best.start,best.minutes);
     }
    }
-   const clear=session.cards.every(c=>!validate(c)&&!occupied(c,session.cards,[],buffer()).length);
+   const clear=session.cards.every(c=>!c.suggestedDuration&&!validate(c)&&!occupied(c,session.cards,[],buffer()).length);
    if(auto&&clear){const message=apply(session.cards,[]),suf=session.suf;discard();saveMessage(message,suf);return;}
   }
   persist();render();
@@ -433,9 +492,10 @@ function begin(cards,text,suf,local,original){
  if(!cards?.length||cards.some(x=>!x))return false;
  if(!sc166Escopo)return false;
  if(draft&&draft.text===text&&draft.suf===suf){render();return true;}
- openOptions.clear();draft={cards,text,suf,local,original,generation:sc166Geracao,unknown:false};version++;
+ openOptions.clear();draft={cards:cards.map(withSuggestedDuration),text,suf,local,original,generation:sc166Geracao,unknown:false};version++;
  if(!persist()){draft=null;throw Error('Não consegui guardar esta captura no aparelho. O texto foi mantido.');}
- inspect(local&&cards.every(c=>c.a.acao==='criar'||c.a.acao==='anexar_nota'));
+ if(draft.cards.some(c=>c.suggestedDuration))render();
+ else inspect(local&&cards.every(c=>c.a.acao==='criar'||c.a.acao==='anexar_nota'));
  return true;
 }
 function local(text,suf){return begin(recognize(text),text,suf,true);}
@@ -455,16 +515,12 @@ function proposed(result,text,suf,ctx,snapshots){
  return begin(cards,text,suf,false,snapshots);
 }
 function access(i){return !busy&&draft&&el('sc-cap-review')&&!el('modal').classList.contains('hidden')?draft.cards[Number(i)]:null;}
-function edit(i){
- const c=access(i);if(!c)return;
- const day=val('sc-cap-day-'+i),start=val('sc-cap-time-'+i),min=Number(val('sc-cap-min-'+i));
- if(!sc120Date_(day)||!clock.test(start)||!Number.isInteger(min)||min<1||min>1440){toast('Informe dia, hora e duração válidos.',true);return;}
- c.day=day;c.period=false;c.question='';c.accepted='';c.move=null;
- updateTimes(c,start,min);persist();inspect(false);
-}
 function pickTime(i,time){
- const c=access(i),min=c&&(effective(c)||c.minutes);
- if(!c||!clock.test(time)||!min){toast('Informe a duração para conferir o horário.',true);return;}
+ const c=access(i);if(!c||!clock.test(time))return;
+ const issue=readSchedule(c,i,time);
+ if(issue){showReviewIssue(i,issue);return;}
+ const min=effective(c)||c.minutes;
+ if(!min){showReviewIssue(i,'Informe a duração em minutos.');return;}
  c.question='';c.accepted='';c.move=null;
  updateTimes(c,time,min);persist();inspect(false);
 }
@@ -488,15 +544,23 @@ function switchKind(i){
  updateTimes(c,c.start,effective(c));c.learn=true;persist();render();
 }
 function remove(i){if(!access(i))return;draft.cards.splice(Number(i),1);if(draft.cards.length){persist();render();}else{discard();fecharModal();}}
-function retry(){if(draft&&!busy)inspect(false);}
+function retry(){
+ if(!draft||busy)return;
+ for(let i=0;i<draft.cards.length;i++){
+  const issue=readSchedule(draft.cards[i],i,undefined,false);
+  if(issue){showReviewIssue(i,issue);return;}
+ }
+ draft.cards.forEach((c,i)=>readSchedule(c,i));
+ persist();inspect(false);
+}
 function resume(){
  if(busy||!sc166Escopo)return;
- if(draft){if(draft.unknown&&el('sc-cap-review')&&!el('modal').classList.contains('hidden'))retry();return;}
+ if(draft)return; // Um seletor do Android também dispara focus; não redesenhar os campos durante a edição.
  try{
   const stored=JSON.parse(localStorage.getItem(key())||'null');
   if(!stored||!Array.isArray(stored.cards)||!stored.cards.length||stored.cards.length>20||Date.now()-stored.at>86400000)return;
   if(el('modal').classList.contains('hidden')){
-   const cards=stored.cards.map(c=>({...c,accepted:'',move:null}));
+   const cards=stored.cards.map(c=>withSuggestedDuration({...c,accepted:'',move:null}));
    draft={...stored,cards,generation:sc166Geracao,unknown:false};version++;
    inspect(false);
   }
@@ -505,5 +569,8 @@ function resume(){
 window.addEventListener('online',resume);
 window.addEventListener('focus',resume);
 window.addEventListener('sc166:conta-limpa',()=>{draft=null;version++;busy=false;lastBatch=null;travelTimes.clear();});
-window.SCCapturaAgenda={local,proposed,recognize,edit,pickTime,allow,moveTask,switchKind,remove,retry,resume,save,ack};
+window.SCCapturaAgenda={local,proposed,recognize,pickTime,allow,moveTask,switchKind,remove,retry,resume,save,ack};
+// Em rede rápida, os dados podem estar prontos antes deste script.
+function resumeReady(){if(el('carregando')?.classList.contains('hidden'))resume();}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',resumeReady,{once:true});else resumeReady();
 })();

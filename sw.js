@@ -1,6 +1,6 @@
 /* Cache da interface pública. Não armazena respostas do Apps Script nem dados de conta. */
 const VERSION='2026-11-20d';
-const REVISION='2026-12-05i';
+const REVISION='2026-12-07a';
 const PREFIX='segundo-cerebro-';
 const SUFFIX='-'+encodeURIComponent(self.registration.scope);
 const CACHE=PREFIX+'abertura-'+REVISION+SUFFIX;
@@ -16,7 +16,7 @@ const ESSENCIAIS=[
  './pwa-install.js?v=2026-12-05h',
  './sc-registros-planner.js?v=2026-11-30a',
  './sc-contexto.js?v=2026-12-03d',
- './sc-captura-agenda.js?v=2026-12-03c',
+ './sc-captura-agenda.js?v=2026-12-07a',
  './sc-abertura.js?v=2026-12-05h',
  './brand-96-20261205.png',
  './offline.html',
