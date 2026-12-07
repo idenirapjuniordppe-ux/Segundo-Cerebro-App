@@ -58,8 +58,8 @@ async function open(browser,width,height,theme,touch=false){
    await page.evaluate(()=>{D.config.sc148_prefs='{"buffer":0}';});
    await page.locator('#captura').fill('Marque revisão hoje às 11h50');
    await review.waitFor();
-   await review.getByText('Duração sugerida. Ajuste se precisar.').waitFor();
-   assert.equal(await duration.inputValue(),'30');
+   assert.equal(await duration.count(),0);
+   assert.doesNotMatch(await review.innerText(),/duração/i);
    assert.match(await review.innerText(),/11:50–12:20/);
    assert.equal(await page.evaluate(()=>D.eventos.length),3,'duração sugerida requer confirmação');
    assert.equal(await page.getByRole('button',{name:'Conferir horário',exact:true}).count(),0);
@@ -69,28 +69,26 @@ async function open(browser,width,height,theme,touch=false){
    assert.equal(await page.evaluate(()=>D.eventos.filter(e=>e.inicio==='11:50').length),1);
    await page.locator('#captura').fill('Marque reunião amanhã às 16h');
    await review.waitFor();
-   await duration.fill('');
+   await review.getByText('Editar data e hora',{exact:true}).tap();
+   await review.getByLabel('Hora',{exact:true}).fill('');
    await save.tap();
    await review.locator('#sc-cap-error-0').waitFor();
-   assert.equal(await review.locator('#sc-cap-error-0').innerText(),'Informe a duração em minutos.');
-   assert.equal(await duration.inputValue(),'');
-   await duration.fill('45');
-   await review.getByText('Editar data e hora',{exact:true}).tap();
+   assert.equal(await review.locator('#sc-cap-error-0').innerText(),'Informe o horário de início.');
+   assert.equal(await review.getByLabel('Hora',{exact:true}).inputValue(),'');
    await review.getByLabel('Hora',{exact:true}).fill('17:05');
    await save.tap();
-   await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='17:05'&&e.fim==='17:50'));
+   await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='17:05'&&e.fim==='17:35'));
    assert.equal(await page.evaluate(()=>D.eventos.some(e=>e.inicio==='16:00')),false);
-   await page.locator('#captura').fill('Marque consulta amanhã às 13h30');
+   await page.locator('#captura').fill('Marque consulta amanhã às 13h45');
    await review.waitFor();
-   await duration.fill('45');
    await save.tap();
    await review.getByText(/Conflito: Reunião do projeto/).waitFor();
-   assert.equal(await duration.inputValue(),'45');
-   assert.equal(await page.evaluate(()=>D.eventos.some(e=>e.inicio==='13:30')),false);
+   assert.equal(await duration.count(),0);
+   assert.equal(await page.evaluate(()=>D.eventos.some(e=>e.inicio==='13:45')),false);
    await review.getByRole('button',{name:'Usar 14:30',exact:true}).tap();
    await page.waitForFunction(()=>!document.querySelector('.sc191-cap-conflict'));
    await save.tap();
-   await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='14:30'&&e.fim==='15:15'));
+   await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='14:30'&&e.fim==='15:00'));
    // Compatibilidade com um rascunho gravado na versão que exigia duração manual.
    await page.evaluate(()=>{
     const text='Marque retorno amanhã às 19h',cards=SCCapturaAgenda.recognize(text);
@@ -98,23 +96,45 @@ async function open(browser,width,height,theme,touch=false){
    });
    await page.reload({waitUntil:'domcontentloaded'});
    await review.waitFor();
-   assert.equal(await duration.inputValue(),'30');
+   assert.equal(await duration.count(),0);
    await save.tap();
    await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='19:00'&&e.fim==='19:30'));
+   await page.locator('#captura').fill('Marque uma apresentação amanhã das 15h30 às 16h15');
+   await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='15:30'&&e.fim==='16:15'));
+   assert.equal(await duration.count(),0);
+   await page.locator('#captura').fill('Marque uma ligação amanhã');
+   await review.waitFor();
+   assert.equal(await duration.count(),0);
+   await review.getByLabel('Hora',{exact:true}).fill('18:00');
+   await save.tap();
+   await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='18:00'&&e.fim==='18:30'));
    // Simula Google Agenda que não responde. O formulário não trava nem confirma gravação.
    page.setDefaultTimeout(13000);
    await page.evaluate(()=>{D.config.google_agenda='Sim';});
    await page.locator('#captura').fill('Marque conferência amanhã às 20h');
    await review.waitFor();
-   await duration.fill('20');
+   await review.getByText('Editar data e hora',{exact:true}).tap();
+   await review.getByLabel('Hora',{exact:true}).fill('20:15');
    await save.tap();
    await page.getByRole('button',{name:'Conferindo…',exact:true}).waitFor();
    await review.getByText(/Google Agenda ainda não conferido/).waitFor();
    await save.waitFor();
    assert.equal(await save.isEnabled(),true);
-   assert.equal(await duration.inputValue(),'20');
-   assert.equal(await page.evaluate(()=>D.eventos.some(e=>e.inicio==='20:00')),false);
+   assert.equal(await duration.count(),0);
+   assert.match(await review.innerText(),/20:15–20:45/);
+   assert.equal(await page.evaluate(()=>D.eventos.some(e=>e.inicio==='20:15')),false);
    console.log('PASS: Android, salvar em um toque, conflito, retomada e timeout sem perder edição.');
   }finally{await ctx.close();}
+  const desktop=await open(browser,1280,800,'minimal');
+  try{
+   const review=desktop.page.locator('#sc-cap-review');
+   await desktop.page.evaluate(()=>{D.config.sc148_prefs=JSON.stringify({buffer:0});});
+   await desktop.page.locator('#captura').fill('Marque revisão hoje às 11h50');
+   await review.waitFor();
+   assert.equal(await review.getByLabel('Duração (min)').count(),0);
+   await desktop.page.getByRole('button',{name:'Salvar compromisso',exact:true}).click();
+   await desktop.page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='11:50'&&e.fim==='12:20'));
+   console.log('PASS: computador, revisão sem campo de duração.');
+  }finally{await desktop.ctx.close();}
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});

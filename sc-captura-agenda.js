@@ -191,13 +191,22 @@ function updateTimes(c,start,minutes){
  c.a={...c.a,campos:fields(o)};
 }
 const durationQuestion='Quanto tempo devo reservar?';
-function withSuggestedDuration(c){
- if(c.a.tabela!=='eventos'||c.a.acao!=='criar'||!sc120Date_(c.day)||!clock.test(c.start)||c.end||effective(c)>0||c.question&&c.question!==durationQuestion)return c;
+function defaultEventMinutes(start){
  const configured=Number(prefs().duration);
- const duration=Math.min(Number.isInteger(configured)&&configured>0?configured:30,1439-numeric(c.start));
- if(duration>0){
-  c.question='';c.suggestedDuration=true;
-  updateTimes(c,c.start,duration);
+ const minutes=Number.isInteger(configured)&&configured>0?configured:30;
+ return Math.min(minutes,start?1439-numeric(start):1439);
+}
+function withSuggestedDuration(c){
+ if(c.a.tabela!=='eventos'||c.a.acao!=='criar'||!sc120Date_(c.day)||c.end||c.question&&c.question!==durationQuestion)return c;
+ if(c.period&&!c.start){
+  if(!effective(c))c.minutes=defaultEventMinutes('');
+  c.question='';
+ }else if(clock.test(c.start)&&!effective(c)){
+  const duration=defaultEventMinutes(c.start);
+  if(duration>0){
+   c.question='';c.suggestedDuration=true;
+   updateTimes(c,c.start,duration);
+  }else c.question='Escolha um horário de início mais cedo.';
  }
  return c;
 }
@@ -210,7 +219,7 @@ function validate(c){
  if(c.due&&c.day&&c.day>c.due)return 'O horário fica depois do prazo final.';
  if(c.a.tabela==='eventos'&&times(c)?.end>=1440)return 'Escolha um horário que termine antes da meia-noite.';
  if(c.period&&!c.start)return 'Sem janela confirmada no período solicitado.';
- if(c.start&&!times(c))return 'Informe o horário e a duração.';
+ if(c.start&&!times(c))return c.a.tabela==='eventos'?'Confira os horários do compromisso.':'Informe o horário e a duração.';
  return '';
 }
 function persist(){
@@ -261,19 +270,31 @@ function scheduleFields(c,i,issue){
  if(!c.question&&!c.start&&!c.period&&!(c.a.tabela==='eventos'&&c.a.acao==='criar'))return '';
  const day='<label>Dia<input class="input" type="date" id="sc-cap-day-'+i+'" value="'+h(c.day||'')+'"></label>';
  const hour='<label>Hora<input class="input" type="time" id="sc-cap-time-'+i+'" value="'+h(c.start||'')+'"></label>';
+ if(c.a.tabela==='eventos'){
+  const fields='<div class="sc-reg-tools">'+day+hour+'</div>';
+  return issue?fields:'<details class="sc191-cap-options"><summary>Editar data e hora</summary>'+fields+'</details>';
+ }
  const duration='<label>Duração (min)<input class="input" type="number" inputmode="numeric" min="1" max="1440" id="sc-cap-min-'+i+'" value="'+h(effective(c)||'')+'"></label>';
  if(issue&&!c.suggestedDuration)return '<div class="sc-reg-tools">'+day+hour+duration+'</div>';
  return '<div class="sc-reg-tools">'+duration+'</div><details class="sc191-cap-options"><summary>Editar data e hora</summary><div class="sc-reg-tools">'+day+hour+'</div></details>';
 }
 function readSchedule(c,i,startOverride,apply=true){
  const d=el('sc-cap-day-'+i),t=el('sc-cap-time-'+i),m=el('sc-cap-min-'+i);
- if(!d||!t||!m)return '';
- const day=d.value,start=startOverride??t.value,min=Number(m.value),old=effective(c)||0;
+ if(!d||!t)return '';
+ const event=c.a.tabela==='eventos';
+ if(!event&&!m)return '';
+ const day=d.value,start=startOverride??t.value,old=effective(c)||0;
+ let min=event?old:Number(m.value);
+ if(event&&(!c.end||c.suggestedDuration)){
+  if(clock.test(start)&&(!min||c.suggestedDuration&&start!==c.start))min=defaultEventMinutes(start);
+ }else if(event&&min<=0&&clock.test(start)){
+  min=numeric(c.end)-numeric(start);
+ }
  if(day===c.day&&start===c.start&&min===old)return '';
  if(!sc120Date_(day))return 'Escolha uma data válida.';
  if(!clock.test(start))return 'Informe o horário de início.';
- if(!Number.isInteger(min)||min<1||min>1440)return 'Informe a duração em minutos.';
- if(c.a.tabela==='eventos'&&numeric(start)+min>=1440)return 'Escolha uma duração que termine antes da meia-noite.';
+ if(!Number.isInteger(min)||min<1||min>1440)return event?'Confira os horários do compromisso.':'Informe a duração em minutos.';
+ if(event&&numeric(start)+min>=1440)return 'Escolha um horário de início mais cedo.';
  if(apply){
   c.day=day;c.period=false;c.question='';c.accepted='';c.move=null;c.suggestedDuration=false;
   updateTimes(c,start,min);
@@ -297,7 +318,6 @@ function render(){
   let html='<p class="subt">'+h([c.operation&&({excluir:'Excluir',alterar:'Alterar',registrar_habito:'Registrar hábito',anexar_nota:'Acrescentar à nota'})[c.operation],c.day&&dataBonita(c.day),durationLabel(c),c.due&&'Prazo: '+dataBonita(c.due)].filter(Boolean).join(' · '))+'</p>';
   let tools='';
   html+='<p id="sc-cap-error-'+i+'" tabindex="-1" role="alert"'+(issue?'':' hidden')+'>'+h(issue)+'</p>';
-  if(c.suggestedDuration)html+='<p class="subt">Duração sugerida. Ajuste se precisar.</p>';
   html+=scheduleFields(c,i,issue);
   if(issue&&c.alternate?.length)html+=c.alternate.map(x=>choice(x,'pickTime',i,x)).join('');
   if(conflict)html+='<div class="sc191-cap-conflict"><strong>'+h(c.start?c.start+' precisa de ajuste':'Horário em conflito')+'</strong><p role="status">'+h('Conflito: '+[...new Set(hits.map(x=>x.title+(x.travel?' · trajeto de '+x.travel+' min':x.margin?' · margem de transição':'')+' '+hhmm(x.start)+'–'+(x.end===1440?'24:00':hhmm(x.end))))].join(' · '))+'</p></div>';
@@ -520,7 +540,7 @@ function pickTime(i,time){
  const issue=readSchedule(c,i,time);
  if(issue){showReviewIssue(i,issue);return;}
  const min=effective(c)||c.minutes;
- if(!min){showReviewIssue(i,'Informe a duração em minutos.');return;}
+ if(!min){showReviewIssue(i,c.a.tabela==='eventos'?'Confira os horários do compromisso.':'Informe a duração em minutos.');return;}
  c.question='';c.accepted='';c.move=null;
  updateTimes(c,time,min);persist();inspect(false);
 }
