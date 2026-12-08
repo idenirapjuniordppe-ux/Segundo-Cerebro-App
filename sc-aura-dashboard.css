@@ -1357,3 +1357,17 @@ html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="cad
  color:var(--sc191-muted)!important;
 }
 html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #topo form:has(#captura) :is(.fa-bolt,.btn-mic i){background:transparent!important}
+
+.sc190-ritmo>summary{display:flex;align-items:center;gap:8px;justify-content:space-between;cursor:pointer;min-height:44px}
+.sc190-ritmo>summary::after{content:'›';font-size:1.15em}
+.sc190-ritmo[open]>summary::after{transform:rotate(90deg)}
+.sc190-ritmo>summary small{margin-inline-start:auto}
+.sc190-ritmo p,.sc190-ritmo li span{font-size:.75rem}
+.sc190-ritmo ul{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;list-style:none;text-align:center;padding:0;margin:8px 0}
+.sc190-ritmo li{border:1px solid currentColor;border-radius:7px;padding:4px 1px}
+.sc190-ritmo li>*{display:block}
+@media(max-width:350px){.sc190-ritmo li span{font-size:.63rem}}
+/* A mensagem não captura o toque da página; só a ação Desfazer é interativa. */
+#toasts .sc194-conclusao-toast{pointer-events:none}
+#toasts .sc194-conclusao-toast>button{pointer-events:auto}
+body.sc114-modal-open #toasts .sc194-conclusao-toast>button{pointer-events:none}

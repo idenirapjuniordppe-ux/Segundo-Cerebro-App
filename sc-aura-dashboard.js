@@ -138,6 +138,18 @@ function taskRow(t){
 
 let expandedTasks=false;
 const taskPreviewSize=4;
+function ritmoPanel(m){
+  if(m.d!==currentDay()||!window.Celebracao?.ritmo)return '';
+  const r=Celebracao.ritmo(m.d);
+  if(!r.total&&!r.anterior.total)return '';
+  const dias=n=>n===1?'1 dia':n+' dias';
+  return '<details class="sc191-fold sc190-ritmo" data-sc191-fold="ritmo"><summary><strong>Seu ritmo</strong><small>'+
+    (r.dias?dias(r.dias)+' com progresso':'Últimos 7 dias')+'</small></summary>'+
+    '<p>Últimos 7 dias: <b>'+r.total+'</b> '+(r.total===1?'tarefa concluída':'tarefas concluídas')+
+    ' <span>·</span> 7 dias anteriores: <b>'+r.anterior.total+'</b></p>'+
+    '<ul aria-label="Tarefas concluídas por dia">'+r.semana.map(x=>'<li><span>'+esc(x.data.slice(8)+'/'+x.data.slice(5,7))+
+    '</span><b>'+x.total+'</b></li>').join('')+'</ul></details>';
+}
 function taskPanel(m){
   const filters=[['all','Sem horário'],['priority','Prioridade'],['pending','Todas pendentes']];
   const chosen=m.open.filter(t=>filter==='pending'||filter==='priority'&&priority(t)||filter==='all'&&!t.hora);
@@ -147,7 +159,7 @@ function taskPanel(m){
       '<div class="sc194-state"><strong>Nenhuma tarefa pendente</strong><p>Use o botão + para planejar o próximo passo.</p></div>'))+
     '<div class="sc190-cardfoot">'+(chosen.length>taskPreviewSize?button(expandedTasks?'Recolher tarefas':'Mostrar mais '+(chosen.length-taskPreviewSize),'expand-tasks','aria-expanded="'+expandedTasks+'"'):'')+
     button('Ver todas','tasks','aria-label="Ver todas as tarefas"')+button('+ Nova tarefa','new-task')+'</div>'+
-    (m.done.length?'<details class="sc191-fold sc191-completed" data-sc191-fold="done"><summary><strong>Concluídas ('+m.done.length+')</strong><span aria-hidden="true" class="sc191-fold-chevron">›</span></summary><div class="sc190-tasklist">'+m.done.map(taskRow).join('')+'</div></details>':'')+'</section>';
+    ritmoPanel(m)+(m.done.length?'<details class="sc191-fold sc191-completed" data-sc191-fold="done"><summary><strong>Concluídas ('+m.done.length+')</strong><span aria-hidden="true" class="sc191-fold-chevron">›</span></summary><div class="sc190-tasklist">'+m.done.map(taskRow).join('')+'</div></details>':'')+'</section>';
 }
 const minute=v=>{
   const normalized=hour(v);
@@ -305,7 +317,7 @@ function essentialPanel(m,info){
   const important=p?taskRow(p):'<p class="sc190-empty">Nenhuma prioridade escolhida para este dia.</p>';
   return '<section class="sc190-card sc190-agenda sc193-ess-next"><div class="sc190-cardhead"><h2>Próximo compromisso</h2></div>'+
     (first?'<div class="sc190-timeline">'+agendaRow(first,m,info)+'</div>':calendarBanner(info)||'<p class="sc190-empty">Nenhum próximo compromisso.</p>')+'</section>'+
-    '<section class="sc190-card sc190-priorities"><div class="sc190-cardhead"><h2>Prioridade</h2></div>'+taskSyncPanel(m)+important+'</section>'+
+    '<section class="sc190-card sc190-priorities"><div class="sc190-cardhead"><h2>Prioridade</h2></div>'+taskSyncPanel(m)+important+ritmoPanel(m)+'</section>'+
     '<section class="sc190-card sc193-ess-habit"><div class="sc190-cardhead"><h2>Hábito escolhido</h2></div>'+habitsPanel(m)+'</section>'+
     button('Ver dia completo ›','full-day','','sc193-full-day');
 }

@@ -2564,6 +2564,39 @@ var Celebracao = (function(){
       prioridades:p.total > 0 && p.total === p.feitas ? p.total : 0
     };
   }
+  function incentivosAtivos(){return lsGet('sc_fx_encouragement')!=='0';}
+  function ritmo(dia){
+    var inicio=somaDias(dia,-13), dias=new Map();
+    D.tarefas.forEach(function(t){
+      if(sc155Lifecycle(t)!=='done')return;
+      var d=dataConcl(t);
+      if(d>=inicio && d<=dia)dias.set(d,(dias.get(d)||0)+1);
+    });
+    var semana=Array.from({length:7},function(_,i){
+      var data=somaDias(dia,i-6);return {data:data,total:dias.get(data)||0};
+    });
+    var corte=semana[0].data, anterior={dias:0,total:0};
+    dias.forEach(function(n,data){if(data<corte){anterior.dias++;anterior.total+=n;}});
+    return {semana:semana,dias:semana.filter(function(x){return x.total>0;}).length,
+      total:semana.reduce(function(n,x){return n+x.total;},0),anterior:anterior,
+      diasOntem:semana.slice(0,6).filter(function(x){return x.total>0;}).length+(dias.has(somaDias(dia,-7))?1:0)};
+  }
+  function proximoPasso(dia){
+    var dependencia=window.SC145;
+    var lista=D.tarefas.filter(function(t){
+      return sc155Lifecycle(t)==='open' && (t.data ? t.data<=dia : t.top3===dia) && t.titulo &&
+        !t.hora && !/aguardando/i.test(String(t.etiquetas||'')) && !(dependencia && dependencia.blocked(t).length);
+    });
+    var p={alta:0,media:1,baixa:2};
+    return lista.sort(function(a,b){
+      return Number(b.top3===dia)-Number(a.top3===dia)||(p[a.prioridade]??1)-(p[b.prioridade]??1)||
+        (Number(a.duracao)||Infinity)-(Number(b.duracao)||Infinity)||String(a.id).localeCompare(String(b.id));
+    })[0];
+  }
+  function toqueConquista(nivel){
+    if(document.hidden)return;
+    vibra(nivel>=4?[24,65,36]:nivel>=3?[18,52,24]:nivel>=2?20:10);
+  }
   function progresso(dia){
     var prioridades = D.tarefas.filter(function(t){ return t.top3 === dia && ['open','done'].includes(sc155Lifecycle(t)); });
     var feitas = prioridades.filter(function(t){ return sc155Lifecycle(t) === 'done'; }).length;
@@ -2596,7 +2629,7 @@ var Celebracao = (function(){
           if(anunciarProjeto(projeto)) celebrou = true;
         }
       });
-      if(celebrou) SomConquistas.tocar('projeto');
+      if(celebrou){toqueConquista(4);SomConquistas.tocar('projeto');}
       return;
     }
     var concluidas = [];
@@ -2625,8 +2658,8 @@ var Celebracao = (function(){
     }
   }
   function marcos(dia, antes, depois){
-    var armazenado;
-    try { armazenado = JSON.parse(lsGet(chaveMarcos) || 'null'); } catch(e) {}
+    var chave=chaveMarcos+(sc166Escopo?':'+sc166Escopo:''), armazenado;
+    try { armazenado = JSON.parse(lsGet(chave) || 'null'); } catch(e) {}
     var guardados = armazenado && armazenado.dia === dia && Array.isArray(armazenado.ids) ? armazenado.ids : [];
     var novos = [];
     if(antes.comuns < 3 && depois.comuns >= 3 && !guardados.includes('tres')) novos.push('tres');
@@ -2637,7 +2670,8 @@ var Celebracao = (function(){
     var marcoPrioridades = 'prioridades-' + total;
     if(total && antes.prioridades !== total && !guardados.includes(marcoPrioridades) &&
        !(total === 3 && guardados.includes('prioridades'))) novos.push(marcoPrioridades);
-    if(novos.length) lsSet(chaveMarcos,JSON.stringify({dia:dia,ids:guardados.concat(novos)}));
+    if(!antes.feitas && depois.feitas && !guardados.includes('primeira')) novos.push('primeira');
+    if(novos.length) lsSet(chave,JSON.stringify({dia:dia,ids:guardados.concat(novos)}));
     return novos;
   }
   function desfazer(concluidas){
@@ -2725,6 +2759,7 @@ var Celebracao = (function(){
   function habito(hab, anterior, atual){
     var nivel = [30,14,7].find(function(n){ return anterior < n && atual >= n; });
     if(!nivel || !registrar('sc_selo_habito_v1_' + hab.id,nivel)) return;
+    toqueConquista(3);
     SomConquistas.tocar('habito');
     var dias = new Set(String(hab.dias || '').split(',').filter(Boolean));
     var periodo = dias.size > 0 && dias.size < 7 ? ' dias programados em sequência.' : ' dias seguidos.';
@@ -2797,8 +2832,24 @@ var Celebracao = (function(){
       nivel = Math.max(nivel,2);
       mensagem = 'Bom progresso! ' + depois.comuns + ' tarefas feitas e o dia ainda rende.';
     }
+    var primeira=novos.includes('primeira'), incentiva=incentivosAtivos(), frase='', constancia=false;
+    if(incentiva && primeira){
+      var r=ritmo(dia);
+      constancia=[3,5,7].includes(r.dias) && r.dias>r.diasOntem;
+      if(constancia){
+        frase=r.dias+' dias com tarefas concluídas nos últimos 7. É assim que a constância cresce.';
+        nivel=Math.max(nivel,3);
+      } else if(!completouDia) {
+        var passo=proximoPasso(dia);
+        var nome=passo && String(passo.titulo).trim().replace(/\s+/g,' ');
+        frase=nome?'Primeiro passo dado. Quando puder, siga com “'+(nome.length>72?nome.slice(0,69)+'…':nome)+'”.':
+          'Primeiro passo dado. O que você fez já conta.';
+      }
+    } else if(incentiva && !completouDia && fechouAnel && !fezTres){
+      frase='Você deu espaço ao que mais importava hoje.';
+    }
     var prontos = projetosProntos(projetos,concluidas);
-    var temMarco = completouDia||fezTres||fechouAnel||novos.includes('cinco')||novos.includes('dez');
+    var temMarco = completouDia||fezTres||fechouAnel||constancia||novos.includes('cinco')||novos.includes('dez');
     var idsEmRevisao = new Set(prontos.flatMap(function(p){return p.itens.map(function(t){return t.id;});}));
     var aviso = !prontos.length || temMarco || concluidas.some(function(t){return !idsEmRevisao.has(t.id);})
       ? toast((completouDia || fezTres ? '' : nivel > 1 && !reduzido ? '🎉 ' : '✓ ') + mensagem,false,{
@@ -2808,6 +2859,12 @@ var Celebracao = (function(){
       aviso.classList.add('sc194-conclusao-toast');
       aviso.setAttribute('role','status');
       if(!reduzido) aviso.classList.add('sc-celebracao','sc-celebracao-'+nivel);
+      if(frase){
+        var incentivo=document.createElement('small');
+        incentivo.className='sc-incentivo';
+        incentivo.textContent=frase;
+        aviso.firstElementChild.appendChild(incentivo);
+      }
       if(fechouAnel){
         aviso.classList.add('sc-aviso-orbita');
         aviso.prepend(orbita(total));
@@ -2827,7 +2884,8 @@ var Celebracao = (function(){
       }
     }
     prontos.forEach(function(p){sugerirRevisaoProjeto(p,!aviso);});
-    SomConquistas.tocar(completouDia ? 'dia' : fezTres ? 'tres' : fechouAnel ? 'anel' : prontos.length ? 'projeto-revisar' : 'tarefa');
+    toqueConquista(nivel);
+    SomConquistas.tocar(completouDia ? 'dia' : fechouAnel ? 'anel' : fezTres ? 'tres' : prontos.length ? 'projeto-revisar' : constancia ? 'anel' : 'tarefa');
     if(reduzido) return;
     if(completouDia){
       var lista = el('sc5-agenda-list');
@@ -2858,7 +2916,7 @@ var Celebracao = (function(){
     setTimeout(function(){ caixa.remove(); if(chuvaAtual===caixa) chuvaAtual=null; },1450);
   }
   function animaLinha(){ return !lote && !semMov(); }
-  return {captura:captura, aposSalvar:aposSalvar, emLote:emLote, animaLinha:animaLinha, progresso:progresso, habito:habito};
+  return {captura:captura, aposSalvar:aposSalvar, emLote:emLote, animaLinha:animaLinha, progresso:progresso, habito:habito, ritmo:ritmo};
 })();
 
 function toast(msg, erro, acao){
@@ -3837,7 +3895,7 @@ function alternarTarefa(id, forcar){
   if(concluindo && etiquetasDe(t.etiquetas).indexOf('revisar')>=0){
     var rvs = criarRevisoes(t); if(rvs.length){ rvs.forEach(function(x){ itens.push(x); }); toast('Revisões agendadas: +1, +7 e +30 dias.'); }
   }
-  if(concluindo && Celebracao.animaLinha()){ vibra(12); fantasmaConcluir(id); }
+  if(concluindo && Celebracao.animaLinha()) fantasmaConcluir(id);
   salvar('tarefas', itens);
 }
 function concluirForcado(id){ fecharModal(); alternarTarefa(id, true); }
@@ -10834,6 +10892,7 @@ html[data-sc-theme] :where(textarea):not(sc-nunca){border-color:ButtonText!impor
 @media(prefers-reduced-motion:reduce){.sc-anel-brilho .sc-anel{animation:none}}
 
 .sc-celebracao{animation:sc-celebracao-entrada .25s ease-out}
+#toasts .sc-incentivo{display:block;margin-top:4px;font-size:.76rem;line-height:1.3;overflow-wrap:anywhere}
 #toasts .sc-celebracao-2{border-inline-start:4px solid #a6ebce!important}
 #toasts .sc-celebracao-3{border-inline-start:5px solid #ffd677!important}
 #toasts .sc-celebracao-4{border:2px solid #ffd677!important;box-shadow:0 4px 20px #f2b84166}
@@ -12569,7 +12628,7 @@ html.sc11-active #nav-movel .sc11-nav-create .sc11-icon{width:52px!important;hei
 <script id="sc114-effects-js">
 /* Studio 11.4 — feedback discreto e preferências de efeitos. Não modifica registros. */
 (function(){'use strict';
- const SOUND='sc_fx_sound',HAPTICS='sc_fx_haptics';
+ const SOUND='sc_fx_sound',HAPTICS='sc_fx_haptics',ENCOURAGEMENT='sc_fx_encouragement';
  const get=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
  const set=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
  function allowed(k){return get(k)!=='0'}
@@ -12581,13 +12640,15 @@ html.sc11-active #nav-movel .sc11-nav-create .sc11-icon{width:52px!important;hei
    const parent=document.getElementById('v-config');if(!parent)return;
    let box=document.getElementById('sc114-effects');
    if(!box){box=document.createElement('details');box.id='sc114-effects';
-     box.className='card p-4';box.innerHTML='<summary>Efeitos e interação</summary><div class="sc114-setting"><label for="sc114-sound">Sons e comemorações</label><input type="checkbox" id="sc114-sound"></div><div class="sc114-setting"><label for="sc114-haptics">Vibração sutil</label><input type="checkbox" id="sc114-haptics"></div><p class="sc114-sub">As animações respeitam a opção Reduzir movimento do dispositivo.</p>';
+     box.className='card p-4';box.innerHTML='<summary>Efeitos e interação</summary><div class="sc114-setting"><label for="sc114-sound">Sons e comemorações</label><input type="checkbox" id="sc114-sound"></div><div class="sc114-setting"><label for="sc114-haptics">Vibração sutil</label><input type="checkbox" id="sc114-haptics"></div><div class="sc114-setting"><label for="sc114-encouragement">Mensagens de incentivo</label><input type="checkbox" id="sc114-encouragement"></div><p class="sc114-sub">As animações respeitam a opção Reduzir movimento do dispositivo.</p>';
      parent.appendChild(box);
      box.querySelector('#sc114-sound').addEventListener('change',e=>set(SOUND,e.target.checked?'1':'0'));
      box.querySelector('#sc114-haptics').addEventListener('change',e=>set(HAPTICS,e.target.checked?'1':'0'));
+     box.querySelector('#sc114-encouragement').addEventListener('change',e=>set(ENCOURAGEMENT,e.target.checked?'1':'0'));
    }
    const a=box.querySelector('#sc114-sound'),b=box.querySelector('#sc114-haptics');
    if(a)a.checked=allowed(SOUND);if(b)b.checked=allowed(HAPTICS);
+   box.querySelector('#sc114-encouragement').checked=allowed(ENCOURAGEMENT);
  }
  let nextPulse=0;
  document.addEventListener('pointerup',function(e){
@@ -13122,7 +13183,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-12-07c";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-08a";</script>
 <script src="./pwa-install.js?v=2026-12-05h"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -15815,9 +15876,9 @@ document.addEventListener('click',function(e){
 <script src="./sc-drive-projetos.js?v=2026-11-20d"></script>
 <link rel="stylesheet" href="./sc-botoes-compactos.css?v=2026-11-21c">
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
-<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-04b">
+<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-08a">
 <script src="./sc-automacoes.js?v=2026-11-30a"></script>
-<script src="./sc-aura-dashboard.js?v=2026-12-05c"></script>
+<script src="./sc-aura-dashboard.js?v=2026-12-08a"></script>
 <script src="./sc-registros-planner.js?v=2026-11-30a"></script>
 <script src="./sc-contexto.js?v=2026-12-03d"></script>
 <script src="./sc-captura-agenda.js?v=2026-12-07b"></script>

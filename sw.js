@@ -1,6 +1,6 @@
 /* Cache da interface pública. Não armazena respostas do Apps Script nem dados de conta. */
 const VERSION='2026-11-20d';
-const REVISION='2026-12-07c';
+const REVISION='2026-12-08a';
 const PREFIX='segundo-cerebro-';
 const SUFFIX='-'+encodeURIComponent(self.registration.scope);
 const CACHE=PREFIX+'abertura-'+REVISION+SUFFIX;
@@ -8,8 +8,8 @@ const ESSENCIAIS=[
  './index.html',
  './sc-botoes-compactos.css?v=2026-11-21c',
  './sc-botoes-compactos.js?v=2026-11-21c',
- './sc-aura-dashboard.css?v=2026-12-04b',
- './sc-aura-dashboard.js?v=2026-12-05c',
+ './sc-aura-dashboard.css?v=2026-12-08a',
+ './sc-aura-dashboard.js?v=2026-12-08a',
  './sc-automacoes.js?v=2026-11-30a',
  './sc-drive-projetos.js?v=2026-11-20d',
  './pwa-transport.js?v=2026-11-25b',
