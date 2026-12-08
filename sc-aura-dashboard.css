@@ -1272,7 +1272,7 @@ html.sc191-aura.sc126 #sc190-dashboard[data-format="caderno"] .sc191-summaries>.
 
 html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #sc129-header button,
 html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #sc129-header button[onclick="abrirBusca()"],
-html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #topo :is(.fa-bolt,.btn-mic,.fa-microphone){
+html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #topo :is(.fa-bolt,.btn-mic:not(.ouvindo)){
  color:var(--sc191-muted)!important;background-color:var(--sc191-paper)!important;
 }
 html.sc191-aura.sc126 #sc190-dashboard[data-format="caderno"] .sc193-toolbar select{
@@ -1353,10 +1353,10 @@ body.sc114-modal-open #toasts :is(.sc-celebracao,.sc194-conclusao-toast,.sc-avis
   grid-column:2;justify-self:start;
  }
 }
-html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #topo form:has(#captura) :is(.fa-bolt,.btn-mic,.btn-mic i){
+html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #topo form:has(#captura) :is(.fa-bolt,.btn-mic:not(.ouvindo)){
  color:var(--sc191-muted)!important;
 }
-html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #topo form:has(#captura) :is(.fa-bolt,.btn-mic i){background:transparent!important}
+html.sc191-aura.sc126:has(#v-hoje:not(.hidden) #sc190-dashboard[data-format="caderno"]) #topo form:has(#captura) .fa-bolt{background:transparent!important}
 
 .sc190-ritmo>summary{display:flex;align-items:center;gap:8px;justify-content:space-between;cursor:pointer;min-height:44px}
 .sc190-ritmo>summary::after{content:'›';font-size:1.15em}

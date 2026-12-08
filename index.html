@@ -2023,7 +2023,7 @@ html.sem-mov #toasts .sc114-toast,html.sem-mov #modal:not(.hidden) #modal-caixa{
 <div id="topo" class="sticky top-0 z-20 bg-slate-50/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800">
       <div class="max-w-6xl mx-auto px-4 lg:px-8 py-3 flex items-start gap-2">
         <div class="flex-1 min-w-0">
-          <form class="relative" onsubmit="vozEnviarFormulario(event,'')"><i class="fa-solid fa-bolt text-purple-700 absolute left-3 top-1/2 -translate-y-1/2 text-sm"></i><input id="captura" oninput="prevCaptura()" onkeydown="vozTeclaEnviar(event,'')" class="input pl-9 pr-3 py-2.5" placeholder="Converse ou peça algo…" autocomplete="off" enterkeyhint="send"><button type="button" class="btn-mic hidden" data-mic="" onclick="ditar('')" aria-label="Ditar por voz"><i class="fa-solid fa-microphone"></i></button><button type="submit" hidden>Enviar</button></form>
+          <form class="relative" onsubmit="vozEnviarFormulario(event,'')"><i class="fa-solid fa-bolt text-purple-700 absolute left-3 top-1/2 -translate-y-1/2 text-sm"></i><input id="captura" oninput="prevCaptura()" onkeydown="vozTeclaEnviar(event,'')" class="input pl-9 pr-3 py-2.5" placeholder="Converse ou peça algo…" autocomplete="off" enterkeyhint="send"><button type="button" class="btn-mic hidden" data-mic="" onclick="ditar('')" aria-label="Ditar por voz" aria-pressed="false" hidden><svg class="sc-capture-mic-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button><button type="submit" hidden>Enviar</button></form>
           <div id="captura-prev" class="hidden mt-2"></div>
         </div>
         <button id="status-mini" onclick="retentarFila()" class="btn btn-s px-3 py-2.5 hidden" title="Gravações pendentes"></button>
@@ -3560,7 +3560,7 @@ function inserirToken(t){
 function abrirNovo(){
   var chips = ['hoje','amanhã','10h','15h','!alta'].concat(simples() ? [] : areas().filter(function(a){ return /^[A-Za-zÀ-ÿ0-9_-]+$/.test(a); }).slice(0,4).map(function(a){ return '#'+a; }));
   abrirModal('Capturar',
-    '<form class="relative" onsubmit="vozEnviarFormulario(event,\'-m\')"><i class="fa-solid fa-bolt text-purple-700 absolute left-3 top-1/2 -translate-y-1/2 text-sm"></i><input id="captura-m" oninput="prevCaptura(\'-m\')" onkeydown="vozTeclaEnviar(event,\'-m\')" class="input pl-9 pr-3 py-2.5" placeholder="Ex.: audiência sexta 10h #TJPE" autocomplete="off" enterkeyhint="send"><button type="button" class="btn-mic hidden" data-mic="-m" onclick="ditar(\'-m\')" aria-label="Ditar por voz"><i class="fa-solid fa-microphone"></i></button><button type="submit" hidden>Enviar</button></form>' +
+    '<form class="relative" onsubmit="vozEnviarFormulario(event,\'-m\')"><i class="fa-solid fa-bolt text-purple-700 absolute left-3 top-1/2 -translate-y-1/2 text-sm"></i><input id="captura-m" oninput="prevCaptura(\'-m\')" onkeydown="vozTeclaEnviar(event,\'-m\')" class="input pl-9 pr-3 py-2.5" placeholder="Ex.: audiência sexta 10h #TJPE" autocomplete="off" enterkeyhint="send"><button type="button" class="btn-mic hidden" data-mic="-m" onclick="ditar(\'-m\')" aria-label="Ditar por voz" aria-pressed="false" hidden><svg class="sc-capture-mic-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg></button><button type="submit" hidden>Enviar</button></form>' +
     '<div id="captura-prev-m" class="hidden"></div>' +
     '<div class="flex gap-1.5 flex-wrap">' + chips.map(function(c){ return '<button class="chip chip-f" onclick="'+C('inserirToken',c)+'">'+h(c)+'</button>'; }).join('') + '</div>' +
     '<div class="grid grid-cols-3 gap-2"><button class="btn btn-s" onclick="abrirTarefa({data: hojeISO()})"><i class="fa-solid fa-list-check"></i>Tarefa</button><button class="btn btn-s" onclick="abrirEvento({data: hojeISO()})"><i class="fa-regular fa-calendar"></i>Evento</button><button class="btn btn-s" onclick="abrirNota({})"><i class="fa-solid fa-note-sticky"></i>Nota</button></div>',
@@ -8534,7 +8534,7 @@ function ditar(suf){
   if(vozRascunhos.has(campoCap)) prevCaptura(suf);
   var rec = new SR(); rec.campoCaptura=campoCap; rec.lang = 'pt-BR'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 3;
   var base = campoCap.value ? campoCap.value.trim() + ' ' : '';
-  rec.onstart = function(){ if(window.SC115)SC115.voiceStart(suf); if(btn) btn.classList.add('ouvindo'); toast('Ouvindo… fale a captura.'); };
+  rec.onstart = function(){ if(window.SC115)SC115.voiceStart(suf); if(btn){btn.classList.add('ouvindo');btn.setAttribute('aria-pressed','true');} toast('Ouvindo… fale a captura.'); };
   rec.onresult = function(ev){
         var segmentos = Array.from(ev.results);
         rec.sc115Final=segmentos.length>0&&segmentos.every(function(s){return s.isFinal;});
@@ -8582,7 +8582,7 @@ function ditar(suf){
   rec.onend = function(){
     if(reconhecimento !== rec) return;
     reconhecimento=null;
-    if(btn) btn.classList.remove('ouvindo');
+    if(btn){btn.classList.remove('ouvindo');btn.setAttribute('aria-pressed','false');}
     if(!campoCap.isConnected) return;
     if(rec.sc115Final&&!rec.sc115Failed){if(window.SC115)SC115.input(suf);else prevCaptura(suf);}
     else if(rec.enviarAoTerminar) rec.enviarAoTerminar();
@@ -8592,7 +8592,7 @@ function ditar(suf){
   try { rec.start(); } catch(e){ reconhecimento = null; toast('Não consegui iniciar o ditado.', true); }
 }
 function dentroDeQuadro(){ try { return window.self !== window.top; } catch(e){ return true; } }
-function mostrarMicrofone(){ var off = dentroDeQuadro(); try { off = !!localStorage.getItem('sc_mic_off') || off; } catch(e){} var ok = !off && !!(window.SpeechRecognition || window.webkitSpeechRecognition); document.querySelectorAll('[data-mic]').forEach(function(b){ b.classList.toggle('hidden', !ok); }); }
+function mostrarMicrofone(){ var off = dentroDeQuadro(); try { off = !!localStorage.getItem('sc_mic_off') || off; } catch(e){} var ok = !off && !!(window.SpeechRecognition || window.webkitSpeechRecognition); document.querySelectorAll('[data-mic]').forEach(function(b){ b.classList.toggle('hidden', !ok); b.hidden=!ok; }); }
 
 /* ───────── teclado (desktop): n nova tarefa · / captura · g + h/a/t/n/m/c navega · ? ajuda ───────── */
 var gPendente = 0;
@@ -13183,7 +13183,7 @@ window.SC1113={copy};
 })();
 
 </script>
-<script>window.SC_SHELL_REVISION = "2026-12-08a";</script>
+<script>window.SC_SHELL_REVISION = "2026-12-08b";</script>
 <script src="./pwa-install.js?v=2026-12-05h"></script>
 <script id="sc114-capture">
 /* Captura 11.14: análise, esclarecimento e confirmação no mesmo contexto. */
@@ -13875,6 +13875,10 @@ html.sc126 #sc5-fab,html.sc126 #fab{display:none!important}
 html.sc126 #topo>div:not(#sc129-header){padding:6px 10px 9px!important}
 html.sc126 #captura{padding-right:90px!important;min-height:46px!important;font-size:16px!important}
 html.sc126 #topo .btn-mic{right:43px!important}
+.btn-mic[hidden]{display:none!important}
+.btn-mic .sc-capture-mic-icon{display:block!important;width:22px;height:22px;flex-shrink:0;pointer-events:none}
+html.sc126 #topo form:has(.sc129-history):not(:has(.btn-mic:not([hidden]))) #captura{padding-right:48px!important}
+
 .sc129-history .sc130-history-icon{display:block!important;width:22px!important;height:22px!important;margin:auto;fill:none!important;stroke:currentColor!important;pointer-events:none}
 .sc129-history{position:absolute;right:3px;top:50%;transform:translateY(-50%);min-height:40px;min-width:40px;color:var(--sc11-accent);border-left:1px solid var(--sc128-border);font-size:20px;background:transparent}
 html.sc126 #sc100-home{padding-bottom:0!important}html.sc126 #sc100-home .sc100-header{margin:4px 0 10px!important;padding:0!important}html.sc126 #sc100-home .sc100-heading{font-size:24px!important;line-height:1.2!important;margin:3px 0!important}
@@ -15876,7 +15880,7 @@ document.addEventListener('click',function(e){
 <script src="./sc-drive-projetos.js?v=2026-11-20d"></script>
 <link rel="stylesheet" href="./sc-botoes-compactos.css?v=2026-11-21c">
 <script src="./sc-botoes-compactos.js?v=2026-11-21c"></script>
-<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-08a">
+<link rel="stylesheet" href="./sc-aura-dashboard.css?v=2026-12-08b">
 <script src="./sc-automacoes.js?v=2026-11-30a"></script>
 <script src="./sc-aura-dashboard.js?v=2026-12-08a"></script>
 <script src="./sc-registros-planner.js?v=2026-11-30a"></script>
