@@ -37,7 +37,7 @@ test('treino e finanças exigem evento exato na resposta antes de indicar sincro
  const confirm=new Function(code+';return sc194Confirmou')();
  for(const prefix of ['sc196','sc197']){const key=prefix+'_evt_demo',cmd={tipo:'SALVAR_CONFIG',dados:{[key]:'valor'}};assert.equal(confirm(cmd,{}),false);assert.equal(confirm(cmd,{config:{[key]:'outro'}}),false);assert.equal(confirm(cmd,{config:cmd.dados}),true);}
  const loader=require('node:fs').readFileSync('sc-abertura.js','utf8');
- assert.match(loader,/sc-treino-ui\.js\?v=2026-12-07c/);
+ assert.match(loader,/sc-treino-ui\.js\?v=2026-12-09b/);
  assert.doesNotMatch(html,/<script src="\.\/sc-treino/);
 });
 

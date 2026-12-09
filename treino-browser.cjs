@@ -118,6 +118,18 @@ try{
  await m('Arquivar');await ack();await c('Ver arquivado');await m('Restaurar treino');await ack();
  await panel.getByText('Treino A revisado',{exact:true}).waitFor();
  assert.equal(await page.evaluate(()=>SC197.decode(D.config,hojeISO()).sessions.filter(x=>!x.archived).length),2);
+ await c('Registrar treino');await fill('title','Stiff Max');
+ await field(0,'name').fill('Stiff');await field(0,'qty').fill('3');await field(0,'reps').fill('Max');await field(0,'kg').fill('70');
+ assert.equal(await modal.locator('.sc197-block').count(),1);
+ await ctx.setOffline(true);await m('Salvar treino');
+ const maxRow=panel.locator('.sc197-row').filter({hasText:'Stiff Max'});
+ await maxRow.getByRole('button',{name:'Abrir',exact:true}).click();
+ assert.match(await modal.innerText(),/3 séries × Max × 70 kg/);
+ await m('Editar treino');assert.equal(await field(0,'reps').inputValue(),'Max');
+ await page.keyboard.press('Escape');
+ await c('Evolução');await panel.locator('#sc197-exercise').selectOption('strength:stiff');await panel.locator('#sc197-metric').selectOption('reps');
+ assert.match(await panel.innerText(),/Sem contagem exata/);
+ await ctx.setOffline(false);await ack();
  assert((await page.evaluate(()=>document.documentElement.scrollWidth))<=width+1);
  await page.locator('#v-organizar .sc197-organize-tools [data-sc126-organize="financas"]').click();await page.locator('#v-organizar .sc196').waitFor();
  }finally{await ctx.close();}

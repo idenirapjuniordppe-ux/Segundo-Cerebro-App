@@ -9,7 +9,9 @@ function number(s,min,max,int=false){
  if(!/^\d+(?:\.\d{1,3})?$/.test(x))return null;
  const n=Number(x);return Number.isFinite(n)&&n>=min&&n<=max&&(!int||Number.isInteger(n))?n:null;
 }
+const maxReps='Max';
 function repetitions(value){
+ if(/^(?:max\.?|maximo|amrap)$/.test(norm(value)))return maxReps;
  const single=number(value,1,500,true);
  if(single!==null)return single;
  const x=String(value??'').trim().match(/^(\d{1,3})\s*[-‐‑‒–—−]\s*(\d{1,3})$/u);
@@ -20,7 +22,7 @@ function repetitions(value){
 }
 function repBounds(value){
  const r=repetitions(value);
- return r===null?null:typeof r==='number'?[r,r]:r.split('-').map(Number);
+ return r===null||r===maxReps?null:typeof r==='number'?[r,r]:r.split('-').map(Number);
 }
 function seriesCount(value,max=24){
  const x=String(value??'').trim().match(/^(\d{1,2})\s*[x×]?$/i);
@@ -63,7 +65,8 @@ function entry(e){
  if(e.type!=='strength'||!Array.isArray(e.sets)||!e.sets.length||e.sets.length>24)throw Error('Inclua de 1 a 24 séries por exercício.');
  const sets=e.sets.map(s=>{
   const reps=repetitions(s.reps),raw=String(s.kg??'').trim(),kg=raw?number(raw,0,2000):null;
-  if(reps===null||raw&&kg===null)throw Error('Confira as repetições (um número ou uma faixa, como 6-8) e o peso em kg. Deixe o peso em branco quando não se aplicar.');
+  if(reps===null)throw Error(name+': nas repetições, use um número, uma faixa (6-8) ou Max.');
+  if(raw&&kg===null)throw Error(name+': informe um peso válido em kg ou deixe em branco.');
   return {reps,kg,...(['warmup','drop'].includes(s.tag)?{tag:s.tag}:{})};
  });
  return {type:'strength',name,sets,...optional};
@@ -119,8 +122,12 @@ function tracks(sessions){
     const [l,h]=repBounds(x.reps)||[0,0],kg=weighted?x.kg:1;
     return [a+l*kg,b+h*kg];
    },[0,0]);
-   const [repMin,repMax]=sum(sets,false),[volMin,volMax]=loaded.length?sum(loaded,true):[null,null];
+   const repsUnknown=sets.some(z=>z.reps===maxReps);
+   const volumeUnknown=loaded.some(z=>z.reps===maxReps&&z.kg>0);
+   const [repMin,repMax]=repsUnknown?[null,null]:sum(sets,false);
+   const [volMin,volMax]=loaded.length&&!volumeUnknown?sum(loaded,true):[null,null];
    return {date:s.date,id:s.id,title:s.title,sets:sets.length,reps:repMin===repMax?repMin:null,
+    ...(repsUnknown?{repsUnknown:true}:{}),...(volumeUnknown?{volumeUnknown:true}:{}),
     ...(repMin!==repMax?{repsRange:[repMin,repMax]}:{}),
     top:loaded.length?Math.max(...loaded.map(x=>x.kg)):null,volume:volMin===volMax?volMin:null,
     ...(volMin!==volMax?{volumeRange:[volMin,volMax]}:{})};
@@ -138,5 +145,6 @@ function stats(all,today){
  });
  return {last7:week.length,last28:last28.length,minutes:last28.reduce((n,s)=>n+(s.minutes??0),0),blocks};
 }
-return {prefix,iso,add,norm,number,repetitions,repBounds,seriesCount,seriesBlocks,expandBlocks,noteLimit,exerciseNote,clean,decode,tracks,stats};
+const repsLabel=r=>r===maxReps?maxReps:r+' rep.';
+return {prefix,iso,add,norm,number,maxReps,repsLabel,repetitions,repBounds,seriesCount,seriesBlocks,expandBlocks,noteLimit,exerciseNote,clean,decode,tracks,stats};
 });

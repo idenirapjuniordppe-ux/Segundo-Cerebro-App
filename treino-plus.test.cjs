@@ -119,3 +119,22 @@ test('CSV inclui observações de força e cardio junto às linhas existentes se
  assert.match(rows[3],/;"Corrida";.*;"12";"2";"Não";"'=1\+1"$/);
  assert.match(rows[4],/;"Flexão";.*;"Não";""$/);
 });
+
+test('Max é preservado em ficha, treino ao vivo, histórico e CSV sem inventar número',()=>{
+ const t=P.normalize('tpl',{name:'Ficha B',items:[{name:'Stiff',type:'strength',sets:3,reps:'Max',kg:70,warm:0,rest:60}]});
+ assert.equal(t.items[0].reps,'Max');
+ const d=P.makeDraft(t,{id,date:day,time:1000});
+ for(const z of d.items[0].series){assert(P.validSeries(d.items[0],z));z.status='done';}
+ const s={...P.completedDraft(d,day,61000),id};
+ assert.deepEqual(s.items[0].sets.map(x=>[x.reps,x.kg]),Array(3).fill(['Max',70]));
+ assert.equal(K.seriesBlocks(s.items[0].sets).length,1);
+ assert.equal(K.repBounds('Max'),null);
+ assert.deepEqual(['Max','MÁX.','máximo','AMRAP','máx 10'].map(K.repetitions),['Max','Max','Max','Max',null]);
+ const p=K.tracks([s])[0].points[0];
+ assert.deepEqual([p.sets,p.top,p.reps,p.volume,p.repsUnknown,p.volumeUnknown],[3,70,null,null,true,true]);
+ assert.equal(P.recordList(P.state(),[s]).length,0);
+ assert.match(P.csv([s]),/"Stiff";"3";"trabalho";"Max";"70"/);
+ const mixed={...s,items:[{...s.items[0],sets:[{reps:'Max',kg:null},{reps:10,kg:20}]}]};
+ const q=K.tracks([mixed])[0].points[0];
+ assert.equal(q.reps,null);assert.equal(q.volume,200);
+});
