@@ -49,7 +49,7 @@ function installation(html, active=false,missing=()=>false){
  return {result,reads,writes,activated:()=>activated};
 }
 test('garante as ferramentas offline sem aguardar temas inativos',async()=>{
- const i=installation('window.SC_SHELL_REVISION = "2026-12-08b";');
+ const i=installation('window.SC_SHELL_REVISION = "2026-12-09a";');
  await i.result;
  assert.equal(i.reads.length,25);
  assert.equal(i.writes.length,25);
@@ -58,7 +58,7 @@ test('garante as ferramentas offline sem aguardar temas inativos',async()=>{
  assert(!i.reads.some(url=>/wallpaper-|hero-/.test(url)));
 });
 test('a próxima versão não toma controle de uma sessão ativa sem autorização',async()=>{
- const i=installation('window.SC_SHELL_REVISION = "2026-12-08b";',true);
+ const i=installation('window.SC_SHELL_REVISION = "2026-12-09a";',true);
  await i.result;
  assert.equal(i.activated(),false);
 });
@@ -70,7 +70,7 @@ test('publicação incompleta não grava HTML de outra revisão nem assume o con
 });
 
 test('não ativa a revisão se um arquivo necessário ao Treino não estiver disponível',async()=>{
- const i=installation('window.SC_SHELL_REVISION = "2026-12-08b";',true,url=>url.includes('/sc-treino-plus-ui.js'));
+ const i=installation('window.SC_SHELL_REVISION = "2026-12-09a";',true,url=>url.includes('/sc-treino-plus-ui.js'));
  await assert.rejects(i.result,/Arquivo da interface indisponível/);
  assert.equal(i.activated(),false);
 });

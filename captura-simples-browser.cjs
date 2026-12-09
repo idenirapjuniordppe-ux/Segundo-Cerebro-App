@@ -75,10 +75,22 @@ async function open(browser,width,height,theme,touch=false){
    await review.locator('#sc-cap-error-0').waitFor();
    assert.equal(await review.locator('#sc-cap-error-0').innerText(),'Informe o horário de início.');
    assert.equal(await review.getByLabel('Hora',{exact:true}).inputValue(),'');
+   // A edição parcial, inclusive campo apagado, volta após fechar/recarregar.
+   await page.reload({waitUntil:'domcontentloaded'});
+   await review.waitFor();
+   assert.equal(await review.getByLabel('Hora',{exact:true}).inputValue(),'');
+   await review.getByLabel('Dia',{exact:true}).fill('2026-11-23');
    await review.getByLabel('Hora',{exact:true}).fill('17:05');
+   await page.reload({waitUntil:'domcontentloaded'});
+   await review.waitFor();
+   assert.equal(await review.getByLabel('Dia',{exact:true}).inputValue(),'2026-11-23');
+   assert.equal(await review.getByLabel('Hora',{exact:true}).inputValue(),'17:05');
+   assert.equal(await duration.count(),0);
+   assert.equal(await page.evaluate(()=>D.eventos.some(e=>e.inicio==='17:05')),false);
    await save.tap();
    await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='17:05'&&e.fim==='17:35'));
    assert.equal(await page.evaluate(()=>D.eventos.some(e=>e.inicio==='16:00')),false);
+   await page.evaluate(()=>{D.config.sc148_prefs=JSON.stringify({buffer:0});});
    await page.locator('#captura').fill('Marque consulta amanhã às 13h45');
    await review.waitFor();
    await save.tap();
@@ -123,7 +135,47 @@ async function open(browser,width,height,theme,touch=false){
    assert.equal(await duration.count(),0);
    assert.match(await review.innerText(),/20:15–20:45/);
    assert.equal(await page.evaluate(()=>D.eventos.some(e=>e.inicio==='20:15')),false);
-   console.log('PASS: Android, salvar em um toque, conflito, retomada e timeout sem perder edição.');
+   await page.getByRole('button',{name:'Fechar',exact:true}).last().tap();
+   await review.waitFor({state:'hidden'});
+   await page.locator('#captura').fill('Marque visita amanhã às 21h');
+   await review.getByText(/21:00–21:30/).waitFor();
+   await page.evaluate(()=>{
+    for(const m of ['setItem','removeItem']){
+     const original=Storage.prototype[m];
+     Storage.prototype[m]=function(k,...args){if(window.__scCaptureQuota&&k.startsWith('sc_captura_agenda:'))throw Error('Teste de armazenamento');return original.call(this,k,...args);};
+    }
+    window.__scCaptureQuota=true;
+   });
+   await review.getByText('Editar data e hora',{exact:true}).tap();
+   await review.getByLabel('Hora',{exact:true}).fill('21:05');
+   await review.getByText('Rascunhos guardados (1)',{exact:true}).tap();
+   await review.getByRole('button',{name:/Retomar: .*conferência/i}).tap();
+   await review.getByText(/Mantenha esta revisão aberta/).waitFor();
+   assert.equal(await review.getByLabel('Hora',{exact:true}).inputValue(),'21:05');
+   await page.evaluate(()=>{window.__scCaptureQuota=false;});
+   await review.getByRole('button',{name:/Retomar: .*conferência/i}).tap();
+   await review.getByText(/20:15–20:45/).waitFor();
+   await page.evaluate(()=>{D.config.google_agenda='Não';});
+   await save.tap();
+   await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='20:15'));
+   await page.getByRole('button',{name:'Rascunhos (1)',exact:true}).tap();
+   await review.getByLabel('Hora',{exact:true}).waitFor();
+   assert.equal(await review.getByLabel('Hora',{exact:true}).inputValue(),'21:05');
+   await save.tap();
+   await page.waitForFunction(()=>D.eventos.some(e=>e.inicio==='21:05'));
+   await page.getByRole('button',{name:/^Rascunhos \(/}).waitFor({state:'hidden'});
+   await page.evaluate(()=>{D.config.sc148_prefs=JSON.stringify({buffer:0});});
+   assert.equal(await page.evaluate(()=>SCCapturaAgenda.local('Marque revisão amanhã às 22h','')),true);
+   await review.waitFor();
+   assert.match(await review.innerText(),/22:00–22:30/);
+   await page.evaluate(()=>{window.__scCaptureQuota=true;});
+   await review.getByText('Mais opções',{exact:true}).tap();
+   await review.getByRole('button',{name:'Retirar da captura',exact:true}).tap();
+   assert.match(await review.innerText(),/22:00–22:30/);
+   await page.evaluate(()=>{window.__scCaptureQuota=false;});
+   await review.getByRole('button',{name:'Retirar da captura',exact:true}).tap();
+   await review.waitFor({state:'hidden'});
+   console.log('PASS: Android, edição antes de salvar, dois rascunhos retomáveis, conflitos e timeout.');
   }finally{await ctx.close();}
   const desktop=await open(browser,1280,800,'minimal');
   try{

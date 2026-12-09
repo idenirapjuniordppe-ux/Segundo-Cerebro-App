@@ -172,8 +172,8 @@ function duplicate(s,sessions){
 }
 function csv(sessions){
  const safe=v=>'"'+String(v??'').replace(/^\s*[=+\-@\t\r]/,m=>"'"+m).replaceAll('"','""')+'"';
- const rows=[['Data','Treino','Tipo','Exercício','Série','Categoria da série','Repetições','Carga (kg)','Duração (min)','Distância (km)','Arquivado']];
- for(const s of sessions)for(const e of s.items){if(e.type==='cardio')rows.push([s.date,s.title,e.sport||'cardio',e.name,'','','','',e.minutes,e.km,s.archived?'Sim':'Não']);else e.sets.forEach((x,i)=>rows.push([s.date,s.title,'força',e.name,i+1,x.tag==='warmup'?'aquecimento':x.tag==='drop'?'redução':'trabalho',x.reps,x.kg,'','',s.archived?'Sim':'Não']));}
+ const rows=[['Data','Treino','Tipo','Exercício','Série','Categoria da série','Repetições','Carga (kg)','Duração (min)','Distância (km)','Arquivado','Observação do exercício']];
+ for(const s of sessions)for(const e of s.items){if(e.type==='cardio')rows.push([s.date,s.title,e.sport||'cardio',e.name,'','','','',e.minutes,e.km,s.archived?'Sim':'Não',e.note]);else e.sets.forEach((x,i)=>rows.push([s.date,s.title,'força',e.name,i+1,x.tag==='warmup'?'aquecimento':x.tag==='drop'?'redução':'trabalho',x.reps,x.kg,'','',s.archived?'Sim':'Não',e.note]));}
  return '\ufeff'+rows.map(r=>r.map(safe).join(';')).join('\r\n');
 }
 return {prefix,normalize,state,aliasFor,recordList,compare,plannedSets,makeDraft,addExercise,addSet,resizeBlock,validSeries,completedDraft,finishCount,week,fromXML,duplicate,csv,sports,setTags};

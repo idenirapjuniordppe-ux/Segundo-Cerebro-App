@@ -12,7 +12,7 @@ const result=acoes=>({resposta:'',pergunta:'',acoes});
 const copy=x=>JSON.parse(JSON.stringify(x));
 const key=()=>sc166Escopo?'sc_captura_agenda:'+sc166Escopo:'';
 const projectContext=()=>window.SCContexto?.captureProject?.()||'';
-let draft=null,busy=false,version=0,lastBatch=null;
+let draft=null,busy=false,version=0,lastBatch=null,unwrittenEdit=false;
 const travelTimes=new Map();
 function prefs(){try{return JSON.parse(D.config.sc148_prefs||'{}')||{};}catch(_){return {};}}
 
@@ -222,13 +222,52 @@ function validate(c){
  if(c.start&&!times(c))return c.a.tabela==='eventos'?'Confira os horários do compromisso.':'Informe o horário e a duração.';
  return '';
 }
+// A primeira entrada mantém o formato anterior; as demais ficam no mesmo
+// registro local para que trocar de captura não descarte a revisão anterior.
+const maxDrafts=12;
+function draftList(){
+ if(!key())return [];
+ try{
+  const raw=JSON.parse(localStorage.getItem(key())||'null');
+  if(!raw)return [];
+  return [raw,...(Array.isArray(raw.others)?raw.others:[])].filter(x=>Array.isArray(x?.cards)&&x.cards.length>0&&x.cards.length<=20)
+   .map(({others,...x})=>({...x,id:x.id||'legacy'})).slice(0,maxDrafts);
+ }catch(_){return [];}
+}
+function refreshDraftButton(list=draftList()){
+ const anchor=el('captura-prev');
+ if(!anchor)return;
+ let b=el('sc-cap-drafts');
+ if(!b&&list.length){
+  b=document.createElement('button');b.id='sc-cap-drafts';b.type='button';b.className='btn btn-s mt-1 text-xs';
+  b.addEventListener('click',()=>openDraft(draftList()[0]?.id));anchor.insertAdjacentElement('afterend',b);
+ }
+ if(!b)return;
+ b.classList.toggle('hidden',!list.length);
+ b.hidden=!list.length;
+ b.textContent='Rascunhos ('+list.length+')';
+}
+function storeDrafts(list){
+ if(!key())return false;
+ try{
+  if(list.length)localStorage.setItem(key(),JSON.stringify({...list[0],others:list.slice(1)}));
+  else localStorage.removeItem(key());
+ }catch(_){return false;}
+ refreshDraftButton(list);
+ return true;
+}
 function persist(){
  if(!key()||!draft)return false;
- try{localStorage.setItem(key(),JSON.stringify({text:draft.text,suf:draft.suf,local:draft.local,cards:draft.cards,original:draft.original,at:Date.now()}));return true;}catch(_){return false;}
+ const existing=draftList().filter(x=>x.id!==draft.id);
+ if(existing.length>=maxDrafts)return false;
+ const {id,text,suf,local,cards,original,unknown}=draft;
+ const ok=storeDrafts([{id,text,suf,local,cards,original,unknown,at:Date.now()},...existing]);
+ if(ok)unwrittenEdit=false;
+ return ok;
 }
 function discard(){
- if(key())try{localStorage.removeItem(key());}catch(_){}
- openOptions.clear();draft=null;version++;busy=false;
+ if(draft&&key()&&!storeDrafts(draftList().filter(x=>x.id!==draft.id)))return false;
+ openOptions.clear();draft=null;unwrittenEdit=false;version++;busy=false;return true;
 }
 function choice(label,fn,index='',extra='',primary=false){
  return '<button type="button" class="btn btn-s'+(primary?' sc191-cap-primary':'')+'"'+(primary?' autofocus':'')+' onclick="'+C('SCCapturaAgenda.'+fn,index,extra)+'">'+h(label)+'</button>';
@@ -268,15 +307,15 @@ function suggestedMove(c,others,hits){
 }
 function scheduleFields(c,i,issue){
  if(!c.question&&!c.start&&!c.period&&!(c.a.tabela==='eventos'&&c.a.acao==='criar'))return '';
- const day='<label>Dia<input class="input" type="date" id="sc-cap-day-'+i+'" value="'+h(c.day||'')+'"></label>';
- const hour='<label>Hora<input class="input" type="time" id="sc-cap-time-'+i+'" value="'+h(c.start||'')+'"></label>';
+ const day='<label>Dia<input class="input" type="date" id="sc-cap-day-'+i+'" value="'+h(c.edit?.day??c.day??'')+'"></label>';
+ const hour='<label>Hora<input class="input" type="time" id="sc-cap-time-'+i+'" value="'+h(c.edit?.start??c.start??'')+'"></label>';
  if(c.a.tabela==='eventos'){
   const fields='<div class="sc-reg-tools">'+day+hour+'</div>';
-  return issue?fields:'<details class="sc191-cap-options"><summary>Editar data e hora</summary>'+fields+'</details>';
+  return issue?fields:'<details class="sc191-cap-options"'+(c.edit?' open':'')+'><summary>Editar data e hora</summary>'+fields+'</details>';
  }
- const duration='<label>Duração (min)<input class="input" type="number" inputmode="numeric" min="1" max="1440" id="sc-cap-min-'+i+'" value="'+h(effective(c)||'')+'"></label>';
+ const duration='<label>Duração (min)<input class="input" type="number" inputmode="numeric" min="1" max="1440" id="sc-cap-min-'+i+'" value="'+h(c.edit?.minutes??(effective(c)||''))+'"></label>';
  if(issue&&!c.suggestedDuration)return '<div class="sc-reg-tools">'+day+hour+duration+'</div>';
- return '<div class="sc-reg-tools">'+duration+'</div><details class="sc191-cap-options"><summary>Editar data e hora</summary><div class="sc-reg-tools">'+day+hour+'</div></details>';
+ return '<div class="sc-reg-tools">'+duration+'</div><details class="sc191-cap-options"'+(c.edit?' open':'')+'><summary>Editar data e hora</summary><div class="sc-reg-tools">'+day+hour+'</div></details>';
 }
 function readSchedule(c,i,startOverride,apply=true){
  const d=el('sc-cap-day-'+i),t=el('sc-cap-time-'+i),m=el('sc-cap-min-'+i);
@@ -290,13 +329,13 @@ function readSchedule(c,i,startOverride,apply=true){
  }else if(event&&min<=0&&clock.test(start)){
   min=numeric(c.end)-numeric(start);
  }
- if(day===c.day&&start===c.start&&min===old)return '';
+ if(day===c.day&&start===c.start&&min===old){if(apply)delete c.edit;return '';}
  if(!sc120Date_(day))return 'Escolha uma data válida.';
  if(!clock.test(start))return 'Informe o horário de início.';
  if(!Number.isInteger(min)||min<1||min>1440)return event?'Confira os horários do compromisso.':'Informe a duração em minutos.';
  if(event&&numeric(start)+min>=1440)return 'Escolha um horário de início mais cedo.';
  if(apply){
-  c.day=day;c.period=false;c.question='';c.accepted='';c.move=null;c.suggestedDuration=false;
+  delete c.edit;c.day=day;c.period=false;c.question='';c.accepted='';c.move=null;c.suggestedDuration=false;
   updateTimes(c,start,min);
  }
  return '';
@@ -306,19 +345,53 @@ function showReviewIssue(i,message){
  row.textContent=message;row.hidden=!message;
  if(message){row.scrollIntoView?.({block:'nearest'});row.focus({preventScroll:true});}
 }
+function editedField(ev){
+ const input=ev.target,m=/^sc-cap-(?:day|time|min)-(\d+)$/.exec(input?.id||'');
+ if(!m||busy||!draft||!input.closest('#sc-cap-review')||el('modal')?.classList.contains('hidden'))return;
+ const i=Number(m[1]),c=draft.cards[i],day=el('sc-cap-day-'+i),time=el('sc-cap-time-'+i);
+ if(!c||!day||!time)return;
+ c.edit={day:day.value,start:time.value,minutes:el('sc-cap-min-'+i)?.value};
+ c.accepted='';c.move=null;
+ const state=el('sc-cap-edited-'+i);if(state)state.hidden=false;
+ if(!persist()){
+  unwrittenEdit=true;
+  const row=el('sc-cap-error-'+i);
+  if(row){row.textContent='Não consegui guardar a edição neste aparelho. Mantenha esta revisão aberta.';row.hidden=false;}
+ }
+}
+function openDraft(id){
+ if(busy||!sc166Escopo||!id)return false;
+ const stored=draftList().find(x=>x.id===id);
+ if(!stored)return false;
+ if(draft?.id===id){
+  if(el('modal')?.classList.contains('hidden')||!el('sc-cap-review'))render();
+  return true;
+ }
+ if(unwrittenEdit&&!persist()){
+  toast('Ainda não consegui guardar a edição. Mantenha a revisão atual aberta.',true);return false;
+ }
+ const cards=stored.cards.map(c=>withSuggestedDuration({...c,accepted:'',move:null}));
+ openOptions.clear();
+ draft={...stored,cards,generation:sc166Geracao,unknown:stored.unknown===true};version++;
+ // Retomar um rascunho nunca grava; a Agenda é conferida ao salvar.
+ render();
+ return true;
+}
 function render(){
  if(!draft)return;
  const body=draft.cards.map((c,i)=>{
   const issue=validate(c);
   const others=draft.cards.filter(x=>x!==c&&!x.question);
-  const hits=occupied(c,others,liveMove(c)?[{id:c.move.id,kind:'task'}]:[],buffer());
+  const hits=c.edit?[]:occupied(c,others,liveMove(c)?[{id:c.move.id,kind:'task'}]:[],buffer());
   const conflict=hits.length&&!matchesAccepted(c,hits);
   const alt=conflict||(!c.start&&c.period)?options(c,others):[];
   const move=conflict?suggestedMove(c,others,hits):null;
-  let html='<p class="subt">'+h([c.operation&&({excluir:'Excluir',alterar:'Alterar',registrar_habito:'Registrar hábito',anexar_nota:'Acrescentar à nota'})[c.operation],c.day&&dataBonita(c.day),durationLabel(c),c.due&&'Prazo: '+dataBonita(c.due)].filter(Boolean).join(' · '))+'</p>';
+  const shownDay=c.edit?.day??c.day,shownTime=c.edit?c.edit.start:durationLabel(c);
+  let html='<p class="subt">'+h([c.operation&&({excluir:'Excluir',alterar:'Alterar',registrar_habito:'Registrar hábito',anexar_nota:'Acrescentar à nota'})[c.operation],shownDay&&dataBonita(shownDay),shownTime,c.due&&'Prazo: '+dataBonita(c.due)].filter(Boolean).join(' · '))+'</p>';
   let tools='';
   html+='<p id="sc-cap-error-'+i+'" tabindex="-1" role="alert"'+(issue?'':' hidden')+'>'+h(issue)+'</p>';
   html+=scheduleFields(c,i,issue);
+  html+='<p class="subt" id="sc-cap-edited-'+i+'"'+(c.edit?'':' hidden')+'>Horário editado. A agenda será conferida ao salvar.</p>';
   if(issue&&c.alternate?.length)html+=c.alternate.map(x=>choice(x,'pickTime',i,x)).join('');
   if(conflict)html+='<div class="sc191-cap-conflict"><strong>'+h(c.start?c.start+' precisa de ajuste':'Horário em conflito')+'</strong><p role="status">'+h('Conflito: '+[...new Set(hits.map(x=>x.title+(x.travel?' · trajeto de '+x.travel+' min':x.margin?' · margem de transição':'')+' '+hhmm(x.start)+'–'+(x.end===1440?'24:00':hhmm(x.end))))].join(' · '))+'</p></div>';
   if(alt.length){
@@ -336,10 +409,13 @@ function render(){
   html+='<details class="sc191-cap-options" data-option="'+i+'"'+(openOptions.has(i)?' open':'')+'><summary>'+(conflict?'Ver opções':'Mais opções')+'</summary>'+tools+'</details>';
   return shell(c.title,html+(!issue&&!conflict&&!draft.unknown&&draft.cards.length>1?choice('Salvar só este','save',i):''));
  }).join('');
+ const others=draftList().filter(x=>x.id!==draft.id);
+ const switcher=others.length?'<details class="sc191-cap-options"><summary>Rascunhos guardados ('+others.length+')</summary><div class="sc-reg-tools">'+
+   others.map(x=>choice('Retomar: '+String(x.cards[0]?.title||x.text||'Captura').slice(0,75),'openDraft',x.id)).join('')+'</div></details>':'';
  const singleEvent=draft.cards.length===1&&draft.cards[0].a.tabela==='eventos'&&draft.cards[0].a.acao==='criar';
  abrirModal('Revisar captura','<div id="sc-cap-review">'+
   (draft.unknown?'<p role="status">Google Agenda ainda não conferido. A captura fica guardada neste aparelho.</p>'+choice('Conferir novamente','retry'):'')+
-  body+'</div>',close+choice(singleEvent?'Salvar compromisso':'Salvar captura','save'));
+  body+switcher+'</div>',close+choice(singleEvent?'Salvar compromisso':'Salvar captura','save'));
  el('sc-cap-review')?.querySelectorAll('details[data-option]').forEach(row=>row.addEventListener('toggle',()=>{const i=Number(row.dataset.option);if(row.isConnected){if(row.open)openOptions.add(i);else openOptions.delete(i);}}));
 }
 function active(versionAtStart,origin){return version===versionAtStart&&sc166Geracao===origin&&draft?.generation===origin;}
@@ -478,7 +554,7 @@ async function save(index=''){
   if(!verified){draft.unknown=true;persist();render();return;}
   const message=apply(cards,remaining),suf=draft.suf;
   if(remaining.length){draft.cards=remaining;draft.unknown=false;persist();render();}
-  else{discard();fecharModal();}
+  else if(discard()){fecharModal();}else{toast('O registro foi salvo, mas não consegui limpar o rascunho deste aparelho.',true);draft=null;version++;busy=false;fecharModal();}
   saveMessage(message,suf);
  }catch(e){if(active(stamp,origin)){render();showReviewIssue(draft.cards.indexOf(cards[0]),e.message);}}
  finally{
@@ -511,9 +587,13 @@ function begin(cards,text,suf,local,original){
  if(busy){toast('A captura anterior ainda está sendo conferida. Sua mensagem foi mantida.');return false;}
  if(!cards?.length||cards.some(x=>!x))return false;
  if(!sc166Escopo)return false;
- if(draft&&draft.text===text&&draft.suf===suf){render();return true;}
- openOptions.clear();draft={cards:cards.map(withSuggestedDuration),text,suf,local,original,generation:sc166Geracao,unknown:false};version++;
- if(!persist()){draft=null;throw Error('Não consegui guardar esta captura no aparelho. O texto foi mantido.');}
+ if(unwrittenEdit&&!persist())throw Error('Ainda não consegui guardar a revisão atual. O novo texto foi mantido.');
+ const list=draftList(),same=list.find(x=>x.text===text&&(x.suf||'')===(suf||''));
+ if(same)return openDraft(same.id);
+ if(list.length>=maxDrafts)throw Error('Há 12 rascunhos guardados. Retome um deles antes de iniciar outro. Seu texto foi mantido.');
+ const prior=draft;
+ openOptions.clear();draft={id:'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,10),cards:cards.map(withSuggestedDuration),text,suf,local,original,generation:sc166Geracao,unknown:false};version++;
+ if(!persist()){draft=prior;throw Error('Não consegui guardar esta captura no aparelho. O texto foi mantido.');}
  if(draft.cards.some(c=>c.suggestedDuration))render();
  else inspect(local&&cards.every(c=>c.a.acao==='criar'||c.a.acao==='anexar_nota'));
  return true;
@@ -544,26 +624,42 @@ function pickTime(i,time){
  c.question='';c.accepted='';c.move=null;
  updateTimes(c,time,min);persist();inspect(false);
 }
+function reviewEdited(c,i){
+ if(!c.edit)return false;
+ const issue=readSchedule(c,i);
+ if(issue){showReviewIssue(i,issue);return true;}
+ persist();inspect(false);return true;
+}
 function allow(i){
- const c=access(i);if(!c)return;
+ const c=access(i);if(!c||reviewEdited(c,i))return;
  c.accepted=finger(occupied(c,draft.cards,[],buffer()));
  persist();render();
 }
 function moveTask(i){
- const c=access(i);if(!c)return;
+ const c=access(i);if(!c||reviewEdited(c,i))return;
  const others=draft.cards.filter(x=>x!==c);
  c.move=suggestedMove(c,others,occupied(c,others,[],buffer()));c.accepted='';
  persist();render();
 }
 function switchKind(i){
- const c=access(i);if(!c||!c.start)return;
+ const c=access(i);if(!c||reviewEdited(c,i)||!c.start)return;
  const o=values(c.a);
  if(c.kind==='tarefa'&&c.due){toast('Mantenha a tarefa para preservar o prazo final.',true);return;}
  c.kind=c.kind==='tarefa'?'evento':'tarefa';
  c.a=action(c.kind==='evento'?'eventos':'tarefas',{titulo:c.title,area:o.area,data:c.day,local:o.local??c.local,lembrete:o.lembrete},c.a.ref);
  updateTimes(c,c.start,effective(c));c.learn=true;persist();render();
 }
-function remove(i){if(!access(i))return;draft.cards.splice(Number(i),1);if(draft.cards.length){persist();render();}else{discard();fecharModal();}}
+function remove(i){
+ if(!access(i))return;
+ if(draft.cards.length===1){
+  if(discard())fecharModal();else toast('Não consegui remover o rascunho deste aparelho.',true);
+  return;
+ }
+ const previous=draft.cards;
+ draft.cards=draft.cards.filter((_,index)=>index!==Number(i));
+ if(persist())render();
+ else{draft.cards=previous;toast('Não consegui remover o item. O rascunho foi mantido.',true);}
+}
 function retry(){
  if(!draft||busy)return;
  for(let i=0;i<draft.cards.length;i++){
@@ -575,21 +671,18 @@ function retry(){
 }
 function resume(){
  if(busy||!sc166Escopo)return;
+ const list=draftList();
+ refreshDraftButton(list);
  if(draft)return; // Um seletor do Android também dispara focus; não redesenhar os campos durante a edição.
- try{
-  const stored=JSON.parse(localStorage.getItem(key())||'null');
-  if(!stored||!Array.isArray(stored.cards)||!stored.cards.length||stored.cards.length>20||Date.now()-stored.at>86400000)return;
-  if(el('modal').classList.contains('hidden')){
-   const cards=stored.cards.map(c=>withSuggestedDuration({...c,accepted:'',move:null}));
-   draft={...stored,cards,generation:sc166Geracao,unknown:false};version++;
-   inspect(false);
-  }
- }catch(_){}
+ if(el('modal')?.classList.contains('hidden'))openDraft(list[0]?.id);
 }
+document.addEventListener('input',editedField);
+document.addEventListener('change',editedField);
 window.addEventListener('online',resume);
 window.addEventListener('focus',resume);
-window.addEventListener('sc166:conta-limpa',()=>{draft=null;version++;busy=false;lastBatch=null;travelTimes.clear();});
-window.SCCapturaAgenda={local,proposed,recognize,pickTime,allow,moveTask,switchKind,remove,retry,resume,save,ack};
+window.addEventListener('storage',ev=>{if(ev.key===key())refreshDraftButton();});
+window.addEventListener('sc166:conta-limpa',()=>{draft=null;unwrittenEdit=false;version++;busy=false;lastBatch=null;travelTimes.clear();refreshDraftButton([]);});
+window.SCCapturaAgenda={local,proposed,recognize,pickTime,allow,moveTask,switchKind,remove,retry,resume,save,ack,openDraft};
 // Em rede rápida, os dados podem estar prontos antes deste script.
 function resumeReady(){if(el('carregando')?.classList.contains('hidden'))resume();}
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',resumeReady,{once:true});else resumeReady();

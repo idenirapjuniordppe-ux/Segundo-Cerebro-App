@@ -3,7 +3,7 @@
 'use strict';
 const assets={
  financas:{css:['./sc-financas.css?v=2026-12-05a'],js:['./sc-financas.js?v=2026-12-05a','./sc-financas-ui.js?v=2026-12-05a']},
- treino:{css:['./sc-treino.css?v=2026-12-07c','./sc-treino-plus.css?v=2026-12-05c'],js:['./sc-treino.js?v=2026-12-07c','./sc-treino-ui.js?v=2026-12-07c','./sc-treino-plus.js?v=2026-12-07c','./sc-treino-plus-ui.js?v=2026-12-07c']}
+ treino:{css:['./sc-treino.css?v=2026-12-07c','./sc-treino-plus.css?v=2026-12-05c'],js:['./sc-treino.js?v=2026-12-07c','./sc-treino-ui.js?v=2026-12-07c','./sc-treino-plus.js?v=2026-12-09a','./sc-treino-plus-ui.js?v=2026-12-07c']}
 };
 const labels={financas:'Finanças',treino:'Treino'},files=new Map(),pending=new Map(),loaded=new Set(),failed=new Set();
 function ready(key){return loaded.has(key);}

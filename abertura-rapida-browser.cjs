@@ -81,16 +81,16 @@ async function open(page,key){await page.evaluate(key=>{irPara('organizar');docu
    await p.evaluate(()=>SC127Update.check());
    assert.equal(await p.locator('#f-tit').inputValue(),'Rascunho que precisa ficar');
    await clearNotice(p);await p.evaluate(()=>SC127Update.check());
-   await p.waitForFunction(()=>window.SC_SHELL_REVISION==='2026-12-08b');
-   await waitRevision(p,'2026-12-08b');await ctx.close();
+   await p.waitForFunction(()=>window.SC_SHELL_REVISION==='2026-12-09a');
+   await waitRevision(p,'2026-12-09a');await ctx.close();
   }
   hits.length=0;
   const ctx=await ctxFor(b);let p=await ctx.newPage(); const errors=[];
   p.on('pageerror',e=>errors.push(e.message));
-  await p.goto(url);await ready(p);await waitRevision(p,'2026-12-08b');await clearNotice(p);
+  await p.goto(url);await ready(p);await waitRevision(p,'2026-12-09a');await clearNotice(p);
   assert.equal(await p.evaluate(()=>!!window.SC197UI||!!window.SC196UI),false);
   const cachedTools=await p.evaluate(async()=>{
-   const key=(await caches.keys()).find(x=>x.includes('abertura-2026-12-08b-'));
+   const key=(await caches.keys()).find(x=>x.includes('abertura-2026-12-09a-'));
    return (await (await caches.open(key)).keys()).filter(r=>/sc-(?:treino|financas)/.test(r.url)).length;
   });
   assert.equal(cachedTools,9,'worker guardou os módulos para uso offline');
@@ -128,7 +128,7 @@ async function open(page,key){await page.evaluate(key=>{irPara('organizar');docu
   await open(offline,'financas');
   await offline.locator('#v-organizar .sc196').waitFor();
   assert.deepEqual(errors,[]);
-  const today=new Date().toISOString().slice(0,10),id='1'.repeat(32),id2='2'.repeat(32);
+  const today=new Date().toLocaleDateString('sv-SE'),id='1'.repeat(32),id2='2'.repeat(32);
   const data={...fixture,config:{...fixture.config,
    sc198_evt_tpl:JSON.stringify({kind:'tpl',id,at:1,value:{name:'Ficha teste',items:[{name:'Supino',type:'strength',rest:90,sets:3,reps:'6-8'}]}}),
    sc198_evt_plan:JSON.stringify({kind:'plan',id:id2,at:2,value:{tpl:id,time:'18:00',date:today,status:'scheduled'}}),

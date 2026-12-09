@@ -857,3 +857,41 @@ test('resposta incompleta não confirma conclusão nem perde a fila; nova tentat
  assert.equal(w.lerFila().length,0);
  assert.equal(w.sc194UltimaConfirmacao.id,'t');
 });
+
+test('horário divergente ou ausente não confirma e não trava o envio posterior',t=>{
+  const {w,sent}=app(t,new Date(2026,11,8,23,54));
+  const task={id:'t',titulo:'Estudo',status:'aberta'};
+  const next={id:'u',titulo:'Revisão',status:'aberta'};
+  w.aplicarDados(snapshot(A,{tarefas:[task,next]}));
+  w.alternarTarefa('t',true);w.salvar('tarefas',[{id:'u',titulo:'Revisão guardada'}]);
+  const cmd=sent[0].cmd;
+  assert.equal(cmd.itens[0].concluida_em,'08/12/2026 23:54');
+  for(const concluida_em of ['09/12/2026 08:05','',undefined])
+    assert.equal(w.sc194Confirmou(cmd,{tarefas:[{...task,status:'feita',concluida_em}]}),false);
+  assert.equal(w.sc194Confirmou(cmd,{tarefas:[{...task,status:'feita',concluida_em:'2026-12-08T23:54:00'}]}),true);
+  const wrong={...task,status:'feita',concluida_em:'09/12/2026 08:05'};
+  sent[0].ok(snapshot(A,{seq:2,tarefas:[wrong,next]}));
+  assert.equal(w.sc194UltimaConfirmacao,null);
+  assert.equal(sent.length,2);assert.equal(sent[1].cmd.itens[0].id,'u');
+  assert.equal(w.lerFila().length,1);
+  const q=JSON.parse(w.localStorage.getItem(w.sc166QuarentenaKey()));
+  assert.equal(q[0].sc194HorasConflito[0].local,'08/12/2026 23:54');
+  assert.equal(q[0].sc194HorasConflito[0].remoto,'09/12/2026 08:05');
+  assert.equal(w.dataConcl(w.D.tarefas[0]),'2026-12-08');assert.equal(w.horaConcl(w.D.tarefas[0]),'23:54');
+  w.reintegrarQuarentena();assert.equal(sent.length,2);
+  sent[1].ok(snapshot(A,{seq:3,tarefas:[wrong,{...next,titulo:'Revisão guardada'}]}));
+  assert.equal(w.lerFila().length,0);
+  w.aplicarDados(snapshot(A,{seq:4,tarefas:[{...wrong,concluida_em:'08/12/2026 23:54'},next]}));
+  assert.deepEqual(JSON.parse(w.localStorage.getItem(w.sc166QuarentenaKey())),[]);
+});
+
+test('timestamp em recuperação não passa para outra conta com o mesmo ID',t=>{
+ const {w,sent}=app(t,new Date(2026,11,8,23,54));
+ const task={id:'t',titulo:'Tarefa',status:'aberta'};
+ w.aplicarDados(snapshot(A,{tarefas:[task]}));w.alternarTarefa('t',true);
+ const wrong={...task,status:'feita',concluida_em:'09/12/2026 08:05'};
+ sent[0].ok(snapshot(A,{seq:2,tarefas:[wrong]}));
+ assert.equal(w.dataConcl(w.D.tarefas[0]),'2026-12-08');
+ w.aplicarDados(snapshot(B,{tarefas:[wrong]}));
+ assert.equal(w.dataConcl(w.D.tarefas[0]),'2026-12-09');
+});

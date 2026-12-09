@@ -102,3 +102,20 @@ test('6-8 é salvo como faixa, sem inventar repetições ou recorde exato',()=>{
  d.items[0].series.forEach(x=>x.status='done');
  assert.equal(P.completedDraft(d,day,61000).items[0].sets[0].reps,'6-8');
 });
+
+test('CSV inclui observações de força e cardio junto às linhas existentes sem alterar as faixas',()=>{
+ const s=K.clean({title:'Treino A',date:day,items:[
+  {type:'strength',name:'Afundo Smith',sets:[{reps:'6-8',kg:40},{reps:'6-8',kg:40}],note:'Pausa no fundo; ritmo "lento"\nSem impulso'},
+  {type:'cardio',name:'Corrida',sport:'corrida',minutes:12,km:2,note:'=1+1'},
+  {type:'strength',name:'Flexão',sets:[{reps:10}]}
+ ]},day);
+ const rows=P.csv([s]).split('\r\n');
+ assert.equal(rows.length,5);
+ assert.match(rows[0],/;"Arquivado";"Observação do exercício"$/);
+ for(const [i,row] of rows.slice(1,3).entries()){
+  assert.match(row,new RegExp('"Afundo Smith";"'+(i+1)+'";"trabalho";"6-8";"40"'));
+  assert.match(row,/;"Não";"Pausa no fundo; ritmo ""lento""\nSem impulso"$/);
+ }
+ assert.match(rows[3],/;"Corrida";.*;"12";"2";"Não";"'=1\+1"$/);
+ assert.match(rows[4],/;"Flexão";.*;"Não";""$/);
+});
