@@ -175,7 +175,7 @@ function fromPDFText(raw,filename='Ficha importada'){
   if(!m)m=line.match(/(\\d{1,2})\\s*s[eé]ries?\\s*(?:de|[:x×-])?\\s*(\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?|max|máx(?:imo)?)/i);
   if(!m){
    const a=line.match(/s[eé]ries?\\s*[:=-]?\\s*(\\d{1,2})/i),b=line.match(/(?:reps?|repeti(?:ção|ções))\\s*[:=-]?\\s*(\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?|max|máx(?:imo)?)/i);
-   if(a&&b)m=[a[0]+' '+b[0],a[1],b[1],index:a.index];
+   if(a&&b){m=[a[0]+' '+b[0],a[1],b[1]];m.index=a.index;}
   }
   if(!m)return null;
   const sets=Number(m[1]),reps=String(m[2]).replace(/\\s+/g,'').replace('–','-').replace(/^máx(?:imo)?$/i,'Max');
