@@ -166,6 +166,42 @@ function fromXML(raw,parser){
   return {title:name,date,minutes,items:[{name,type:'cardio',sport,minutes,km:distance||null,laps:laps.slice(0,100)}],fingerprint:['cardio',date,Math.round(seconds),distance||0].join(':')};
  });
 }
+function fromPDFText(raw,filename='Ficha importada'){
+ if(typeof raw!=='string'||raw.length>250000)throw Error('O texto extraído do PDF é inválido ou muito extenso.');
+ const lines=raw.replace(/\\u00a0/g,' ').split(/\\r?\\n/).map(x=>x.replace(/\\s+/g,' ').trim()).filter(Boolean);
+ const cleanName=x=>String(x||'').replace(/[|•·]+/g,' ').replace(/\\s+/g,' ').replace(/^[-–—:;,\\s]+|[-–—:;,\\s]+$/g,'').trim().slice(0,90);
+ const parse=line=>{
+  let m=line.match(/(\\d{1,2})\\s*[x×]\\s*(\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?|max|máx(?:imo)?)/i);
+  if(!m)m=line.match(/(\\d{1,2})\\s*s[eé]ries?\\s*(?:de|[:x×-])?\\s*(\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?|max|máx(?:imo)?)/i);
+  if(!m){
+   const a=line.match(/s[eé]ries?\\s*[:=-]?\\s*(\\d{1,2})/i),b=line.match(/(?:reps?|repeti(?:ção|ções))\\s*[:=-]?\\s*(\\d{1,3}(?:\\s*[-–]\\s*\\d{1,3})?|max|máx(?:imo)?)/i);
+   if(a&&b)m=[a[0]+' '+b[0],a[1],b[1],index:a.index];
+  }
+  if(!m)return null;
+  const sets=Number(m[1]),reps=String(m[2]).replace(/\\s+/g,'').replace('–','-').replace(/^máx(?:imo)?$/i,'Max');
+  const kgMatch=line.match(/(\\d+(?:[.,]\\d+)?)\\s*(?:kg|quilos?)/i);
+  let name=line.replace(m[0],' ').replace(/\\b(?:s[eé]ries?|reps?|repeti(?:ção|ções))\\b/ig,' ').replace(/\\d+(?:[.,]\\d+)?\\s*(?:kg|quilos?)/ig,' ').replace(/[|•·]+/g,' ').replace(/\\s+/g,' ');
+  if(Number.isInteger(m.index)&&m.index>=0)name=line.slice(0,m.index)+' '+line.slice(m.index+m[0].length);
+  name=name.replace(/\\d+(?:[.,]\\d+)?\\s*(?:kg|quilos?)/ig,' ').replace(/\\b(?:s[eé]ries?|reps?|repeti(?:ção|ções))\\b/ig,' ');
+  return {name:cleanName(name),sets,reps,kg:kgMatch?kgMatch[1].replace(',','.'):''};
+ };
+ const items=[];let pending='';
+ for(const line of lines){
+  if(/^(?:p[aá]gina\\s+)?\\d+(?:\\s*\\/\\s*\\d+)?$/i.test(line))continue;
+  const found=parse(line);
+  if(found){
+   const name=found.name||pending;pending='';
+   if(name)items.push({name,type:'strength',sets:found.sets,reps:found.reps,kg:found.kg,rest:90,warm:0});
+   continue;
+  }
+  if(line.length<=90&&!/^(?:ficha|treino|academia|instrutor|aluno|data|descanso|observa[cç][oõ]es?|s[eé]ries?|repeti[cç][oõ]es?|exerc[ií]cios?)\\b/i.test(line)&&!/^\\d/.test(line))pending=cleanName(line);
+ }
+ if(!items.length)throw Error('Não encontrei exercícios em texto selecionável neste PDF. Se ele for digitalizado como imagem, será necessário aplicar OCR antes da importação.');
+ if(items.length>30)throw Error('Encontrei mais de 30 exercícios. Divida a ficha em PDFs menores.');
+ const base=String(filename||'Ficha importada').replace(/\\.pdf$/i,'').replace(/[_]+/g,' ').trim();
+ const name=base.length>90?'Ficha importada':base;
+ return normalize('tpl',{name:name||'Ficha importada',notes:'Importada de PDF. Confira os exercícios, séries, repetições e cargas antes de salvar.',items});
+}
 function duplicate(s,sessions){
  const x=s.items[0];return sessions.some(o=>!o.archived&&o.date===s.date&&(o.fingerprint&&o.fingerprint===s.fingerprint||o.items.some(y=>y.type==='cardio'&&Math.abs(y.minutes-x.minutes)<=.5&&
  ((y.km==null&&x.km==null)||(y.km!=null&&x.km!=null&&Math.abs(y.km-x.km)<=.03)))));
@@ -176,5 +212,5 @@ function csv(sessions){
  for(const s of sessions)for(const e of s.items){if(e.type==='cardio')rows.push([s.date,s.title,e.sport||'cardio',e.name,'','','','',e.minutes,e.km,s.archived?'Sim':'Não',e.note]);else e.sets.forEach((x,i)=>rows.push([s.date,s.title,'força',e.name,i+1,x.tag==='warmup'?'aquecimento':x.tag==='drop'?'redução':'trabalho',x.reps,x.kg,'','',s.archived?'Sim':'Não',e.note]));}
  return '\ufeff'+rows.map(r=>r.map(safe).join(';')).join('\r\n');
 }
-return {prefix,normalize,state,aliasFor,recordList,compare,plannedSets,makeDraft,addExercise,addSet,resizeBlock,validSeries,completedDraft,finishCount,week,fromXML,duplicate,csv,sports,setTags};
+return {prefix,normalize,state,aliasFor,recordList,compare,plannedSets,makeDraft,addExercise,addSet,resizeBlock,validSeries,completedDraft,finishCount,week,fromXML,fromPDFText,duplicate,csv,sports,setTags};
 });
