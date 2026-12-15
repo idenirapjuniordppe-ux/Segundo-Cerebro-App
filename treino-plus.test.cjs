@@ -44,7 +44,7 @@ test('TCX usa as voltas; GPX calcula sem guardar coordenadas; duplicidade vem an
 test('PDF extrai ficha de musculação em formatos compactos e com detalhes em linha separada',()=>{
  const a=P.fromPDFText('Ficha A\nSupino reto 3x12 30 kg\nRemada baixa\n4 séries de 10 repetições\nDesenvolvimento 3 × 8', 'Ficha de superiores.pdf');
  assert.equal(a.name,'Ficha de superiores');
- assert.deepEqual(a.items.map(x=>[x.name,x.sets,x.reps,x.kg||'']),[['Supino reto',3,'12','30'],['Remada baixa',4,'10',''],['Desenvolvimento',3,'8','']]);
+ assert.deepEqual(a.items.map(x=>[x.name,x.sets,x.reps,x.kg||'']),[['Supino reto',3,12,30],['Remada baixa',4,10,''],['Desenvolvimento',3,8,'']]);
  assert.equal(P.normalize('tpl',a).items.length,3);
 });
 test('PDF não inventa exercícios quando o arquivo não contém texto estruturado',()=>{
