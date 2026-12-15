@@ -141,7 +141,7 @@ assert.equal(await modal.locator('[data-k198="name"]').first().inputValue(),'Sup
 assert.equal(await modal.locator('[data-k198="sets"]').first().inputValue(),'3');
 assert.equal(await modal.locator('[data-k198="reps"]').first().inputValue(),'12');
 await modal.getByRole('button',{name:'Salvar ficha'}).click();
-await panel.getByText('Ficha guardada neste aparelho.').waitFor();
+await panel.getByText('Ficha guardada neste aparelho.').waitFor();await ack();
 assert([...await page.evaluate(()=>[...SC198.state(D.config).tpl.values()].map(x=>x.name))].includes('Ficha-Triceps'));
 await click('Semana');await panel.getByText('Corrida',{exact:true}).first().waitFor();await click('Configurar meta');await modal.locator('#sc198-goal').fill('4');await btn('Salvar meta');await ack();
 assert.match(await panel.innerText(),/2 de 4/);
