@@ -508,9 +508,9 @@ async function readPdfText(file){
     if(!line){line={y:item.y,items:[]};lines.push(line);}
     line.items.push(item);
    }
-   pages.push(lines.sort((a,b)=>b.y-a.y).map(z=>z.items.sort((a,b)=>a.x-b.x).map(x=>x.str).join(' ')).join('\\n'));
+   pages.push(lines.sort((a,b)=>b.y-a.y).map(z=>z.items.sort((a,b)=>a.x-b.x).map(x=>x.str).join(' ')).join('\n'));
   }
-  return pages.join('\\n');
+  return pages.join('\n');
  }finally{await doc.destroy?.();}
 }
 async function previewPdf(file){
@@ -530,7 +530,7 @@ document.addEventListener('change',async ev=>{
  if(t.id==='sc198-record'||t.id==='sc198-reps'){if(t.id==='sc198-record'){track=t.value;reps='';}else reps=t.value;repaint();$(t.id)?.focus();}
  if(t.id==='sc198-file'&&t.files?.[0]){
   trackScope();const f=t.files[0],owner=scope;upload=null;
-  const pdf=/\\.pdf$/i.test(f.name);
+  const pdf=/\.pdf$/i.test(f.name);
   if(f.size>(pdf?12*1024*1024:1800000)){msg(pdf?'Use um PDF de até 12 MB.':'Use um arquivo de até 1,8 MB.');return;}
   try{
    if(pdf)await previewPdf(f);
