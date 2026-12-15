@@ -33,6 +33,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Validar 5 temas e 7 larguras no Chromium real
         run: node premium-layout-browser.cjs
+      - name: Validar ficha PDF, treino ao vivo e importação de atividades
+        run: node treino-plus-browser.cjs
       - name: Validar dashboard real em 25 combinações de tela e tema
         run: node dashboard-fiel-browser.cjs
       - name: Guardar capturas do dashboard real
