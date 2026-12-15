@@ -110,11 +110,12 @@ function tplItem(x={}){
  exerciseNoteDetails(x.note,'data-k198="note"')+
  '<div class="sc198-actions">'+B('Subir','tpl-up')+B('Descer','tpl-down')+B('Remover','tpl-remove')+'</div></fieldset>';
 }
-function tplEdit(id){
- const t=model().tpl.get(id);tplEditorId=id;
- modal(t?'Editar ficha':'Criar ficha',label('Nome da ficha',input('sc198-name',t?.name,'maxlength="90" placeholder="Ex.: Ficha A · Superior"'))+
+function tplEdit(id,preset=null){
+ const t=id?model().tpl.get(id):preset;tplEditorId=id||'';
+ const heading=preset?'Revisar ficha importada':t?'Editar ficha':'Criar ficha';
+ modal(heading,label('Nome da ficha',input('sc198-name',t?.name,'maxlength="90" placeholder="Ex.: Ficha A · Superior"'))+
  label('Nota da ficha (opcional)',input('sc198-notes',t?.notes,'maxlength="1000"'))+
- note('Use Adicionar exercício para incluir outro movimento. Séries e cargas só entram no histórico quando forem realizadas.')+
+ note(preset?'Confira e corrija os dados extraídos. Nada será salvo até você confirmar.':'Use Adicionar exercício para incluir outro movimento. Séries e cargas só entram no histórico quando forem realizadas.')+
  '<div id="sc198-tpl-items">'+(t?.items||[{}]).map(tplItem).join('')+'</div>',B('Adicionar exercício','tpl-add')+B('Salvar ficha','save-template','',true));
 }
 function schedule(id,entryId=''){
@@ -319,12 +320,12 @@ function download(kind){
 function dataPanel(){
  return card('Levar seus dados',note('O CSV é para planilha. O JSON preserva fichas, agenda, metas, nomes vinculados e revisões. Rascunhos locais não entram no arquivo.')+
  '<div class="sc198-actions">'+B('Exportar CSV','export','csv')+B('Baixar backup JSON','export','json')+'</div>')+
- card('Importar com revisão',note('TCX/GPX para atividades. JSON do 2º Cérebro para restaurar registros sem sobrescrever os existentes. Arquivos são lidos no aparelho. A rota GPS não é armazenada.')+
+ card('Importar com revisão',note('PDF para criar fichas de exercícios. TCX/GPX para atividades. JSON para restaurar registros sem sobrescrever os existentes. Os arquivos são lidos neste aparelho.')+
  B('Escolher arquivo','import','',true))+card('Conexões',note('Não é necessário conectar relógio ou conta externa para usar estas funções.'));
 }
 function importDialog(){
  upload=null;
- modal('Importar treino',label('Arquivo',input('sc198-file','','type="file" accept=".gpx,.tcx,.json,application/json,application/xml"'))+
+ modal('Importar arquivo',label('Arquivo',input('sc198-file','','type="file" accept=".pdf,.gpx,.tcx,.json,application/pdf,application/json,application/xml"'))+
  '<div id="sc198-import-preview"></div>',B('Importar selecionados','apply-import','',true));
 }
 function parseBackup(data){
@@ -343,6 +344,7 @@ function parseBackup(data){
 }
 function filePreview(raw,name){
  const el=$('sc198-import-preview');if(!el)return;
+ const apply=document.querySelector('[data-sc198="apply-import"]');if(apply)apply.hidden=false;
  if(name.toLowerCase().endsWith('.json')){
   const data=parseBackup(JSON.parse(raw));upload={kind:'json',data,scope};
   el.innerHTML=note(Object.keys(data).length+' evento(s) novos no backup. Os registros já existentes serão mantidos.');
@@ -360,6 +362,7 @@ function filePreview(raw,name){
 }
 function applyImport(){
  if(!upload||upload.scope!==scope)throw Error('Selecione um arquivo antes de importar.');
+ if(upload.kind==='template')throw Error('Use “Revisar ficha PDF” para conferir os exercícios antes de salvar.');
  let rows={};
  if(upload.kind==='json'){rows=Object.fromEntries(Object.entries(upload.data).filter(([k])=>!Object.hasOwn(config(),k)));}
  else{
@@ -457,6 +460,11 @@ function run(k,id,b){
  }
  if(k==='export')return download(id);
  if(k==='import')return importDialog();
+ if(k==='review-pdf'){
+  const t=upload?.kind==='template'&&upload.scope===scope?upload.template:null;
+  if(!t)throw Error('Selecione novamente o PDF da ficha.');
+  upload=null;return tplEdit('',t);
+ }
  if(k==='apply-import')return applyImport();
 }
 document.addEventListener('click',ev=>{const b=ev.target.closest('[data-sc198]');if(!b)return;trackScope();try{run(b.dataset.sc198,b.dataset.id||'',b);}catch(e){msg(e.message||'Não foi possível concluir a ação.');}});
@@ -471,6 +479,50 @@ document.addEventListener('input',ev=>{
  rows.filter(z=>z.status==='todo').forEach(z=>{z[field]=String(t.value).slice(0,14);});
  try{put(d);const area=$('sc198-err');if(area)area.textContent='';}catch(e){msg(e.message);}
 });
+let pdfJsPromise=null;
+function loadPdfJs(){
+ if(window.pdfjsLib)return Promise.resolve(window.pdfjsLib);
+ if(pdfJsPromise)return pdfJsPromise;
+ pdfJsPromise=new Promise((resolve,reject)=>{
+  const script=document.createElement('script');
+  script.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+  script.crossOrigin='anonymous';script.async=true;
+  script.onload=()=>window.pdfjsLib?resolve(window.pdfjsLib):reject(new Error('O leitor PDF carregou sem inicializar.'));
+  script.onerror=()=>reject(new Error('Não consegui carregar o leitor de PDF. Conecte-se à internet e tente novamente.'));
+  document.head.appendChild(script);
+ }).catch(e=>{pdfJsPromise=null;throw e;});
+ return pdfJsPromise;
+}
+async function readPdfText(file){
+ const pdfjs=await loadPdfJs();
+ pdfjs.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+ const doc=await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false}).promise;
+ try{
+  if(!doc.numPages||doc.numPages>40)throw new Error('O PDF deve ter entre 1 e 40 páginas.');
+  const pages=[];
+  for(let n=1;n<=doc.numPages;n++){
+   const page=await doc.getPage(n),content=await page.getTextContent(),items=(content.items||[]).filter(x=>x.str&&x.str.trim()).map(x=>({x:x.transform?.[4]||0,y:x.transform?.[5]||0,str:x.str.trim()})).sort((a,b)=>b.y-a.y||a.x-b.x);
+   const lines=[];
+   for(const item of items){
+    let line=lines.find(z=>Math.abs(z.y-item.y)<=2.5);
+    if(!line){line={y:item.y,items:[]};lines.push(line);}
+    line.items.push(item);
+   }
+   pages.push(lines.sort((a,b)=>b.y-a.y).map(z=>z.items.sort((a,b)=>a.x-b.x).map(x=>x.str).join(' ')).join('\\n'));
+  }
+  return pages.join('\\n');
+ }finally{await doc.destroy?.();}
+}
+async function previewPdf(file){
+ const el=$('sc198-import-preview');if(!el)return;
+ const apply=document.querySelector('[data-sc198="apply-import"]');if(apply)apply.hidden=true;
+ el.textContent='Lendo o PDF neste aparelho…';
+ const raw=await readPdfText(file),template=P.fromPDFText(raw,file.name);
+ upload={kind:'template',template,scope};
+ el.innerHTML=note('Ficha identificada: '+template.items.length+' exercício(s). Confira os dados antes de salvar.')+
+ template.items.map((x,i)=>row((i+1)+'. '+x.name,x.sets+' séries · '+x.reps+' repetições'+(x.kg?' · '+num(x.kg)+' kg':''))).join('')+
+ '<div class="sc198-actions">'+B('Revisar ficha PDF','review-pdf','',true)+'</div>';
+}
 document.addEventListener('change',async ev=>{
  const t=ev.target;
  if(t.id==='sc198-live-type'){$('sc198-live-extra-strength').hidden=t.value==='cardio';$('sc198-live-extra-sport').hidden=t.value!=='cardio';}
@@ -478,8 +530,12 @@ document.addEventListener('change',async ev=>{
  if(t.id==='sc198-record'||t.id==='sc198-reps'){if(t.id==='sc198-record'){track=t.value;reps='';}else reps=t.value;repaint();$(t.id)?.focus();}
  if(t.id==='sc198-file'&&t.files?.[0]){
   trackScope();const f=t.files[0],owner=scope;upload=null;
-  if(f.size>1800000){msg('Use um arquivo de até 1,8 MB.');return;}
-  try{const raw=await f.text();if(t.isConnected&&scope===owner&&f===t.files?.[0])filePreview(raw,f.name);}catch(e){msg(e.message||'Não consegui ler este arquivo.');}
+  const pdf=/\\.pdf$/i.test(f.name);
+  if(f.size>(pdf?12*1024*1024:1800000)){msg(pdf?'Use um PDF de até 12 MB.':'Use um arquivo de até 1,8 MB.');return;}
+  try{
+   if(pdf)await previewPdf(f);
+   else{const raw=await f.text();if(t.isConnected&&scope===owner&&f===t.files?.[0])filePreview(raw,f.name);}
+  }catch(e){const el=$('sc198-import-preview');if(el)el.textContent='';msg(e.message||'Não consegui ler este arquivo.');}
  }
 });
 window.setInterval(()=>{const t=$('sc198-timer');if(!t)return;const end=Number(t.dataset.end)||0,remaining=(end-Date.now())/1000;
