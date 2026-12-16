@@ -66,6 +66,23 @@ test('exercícios extras e novas séries não alteram dados anteriores nem o tot
  assert.deepEqual(s.items.map(x=>[x.name,x.sets.length,x.sets[0].kg]),[['Supino',1,30],['Remada',1,22.5]]);
 });
 
+test('substituir exercício preserva séries já realizadas e transfere apenas as pendentes',()=>{
+ const d=P.makeDraft(T,{id,date:day,time:1000});
+ d.items[0].series[0]={tag:'warmup',status:'done',reps:'10',kg:'20'};
+ d.items[0].series[1]={tag:'work',status:'done',reps:'8',kg:'30'};
+ d.items[0].series[2]={tag:'work',status:'todo',reps:'8',kg:'30'};
+ d.items[0].series[3]={tag:'work',status:'todo',reps:'8',kg:'30'};
+ const n=P.replaceExercise(d,0,{name:'Supino com halteres',reps:'10',kg:'16',rest:75});
+ assert.equal(d.items[0].name,'Supino');
+ assert.deepEqual(n.items.map(x=>[x.name,x.series.length]),[['Supino',2],['Supino com halteres',2]]);
+ assert.deepEqual(n.items[0].series.map(x=>[x.status,x.kg]),[['done','20'],['done','30']]);
+ assert(n.items[1].series.every(x=>x.status==='todo'&&x.reps==='10'&&x.kg==='16'));
+ assert.equal(n.originalPlanned,4);
+ const saved=P.completedDraft(n,day,121000);
+ assert.deepEqual(saved.items.map(x=>[x.name,x.sets.length]),[['Supino',2]]);
+ const allDone={...n,items:n.items.map(x=>({...x,series:x.series.map(z=>({...z,status:'done'}))}))};
+ assert.deepEqual(P.completedDraft(allDone,day,121000).items.map(x=>x.name),['Supino','Supino com halteres']);
+});
 test('4x e 4× criam um lote independente e respeitam o limite sem inclusão parcial',()=>{
  const d=P.makeDraft(T,{id,date:day,time:1000});
  d.items[0].series[1]={status:'done',reps:'8',kg:'30',tag:'work'};
